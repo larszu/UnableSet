@@ -1,0 +1,227 @@
+# Planung: UnableSet für Heiligabend
+
+Laufende Notizen aus den Gesprächen mit Claude. Jede Entscheidung und jede
+offene Frage kommt sofort hierher, damit nichts verloren geht, wenn eine
+Sitzung abbricht. Die neuesten Einträge stehen oben im Verlauf.
+
+## Ziel
+
+Patrick ist an Heiligabend Musical Director. Pro Gottesdienst gibt es drei
+Dinge: ein **Ableton-Projekt**, einen **Ablauf** (eine Tabelle, die er bekommt)
+und die **Sheets**. Am Ende soll alles über UnableSet laufen:
+
+1. **Ableton steuern**, also Setlist, Jumps und Transport wie mit AbleSet.
+2. **Sheets auf dem iPad**, die dem laufenden Song folgen, über die lokale
+   Seite des Hosts.
+3. **Den Ablauf von Heiligabend einbinden**, damit die Infos zu jedem
+   Programmpunkt rechtzeitig zu sehen sind (wer, was, Übergänge, Hinweise).
+
+Hintergrund: UnableSet ist ein Fork (`larszu/UnableSet` → `patpatmedia/UnableSetPat`).
+Ein Freund hat es gebaut, als Nachbau von AbleSet.
+
+## Fragen
+
+- [ ] **Funktioniert UnableSet schon so weit wie AbleSet?** Das muss mit dem
+      echten Weihnachts-Projekt in Live getestet werden. Wichtig ist vor allem,
+      ob die Jumps genau genug kommen und das System bühnenstabil läuft.
+- [ ] **Ist das Ableton-Projekt passend angelegt?** UnableSet liest das
+      **Arrangement mit Locators** (Song-ID `slug@startBeat`), nicht die
+      Session-View-Szenen wie unser eigener Session Controller. Prüfen, sobald
+      das Projekt da ist.
+- [ ] **Wie kommt der Ablauf rein?** Kandidaten sind der vorhandene CSV-Import,
+      Song-Notizen/Overrides und Clock-Aktionen. Hängt davon ab, wie die
+      Tabelle aussieht.
+- [x] **Ins bestehende Max-for-Live-Device integrieren?** Nein. Siehe die
+      Entscheidung unten.
+- [ ] **AbletonOSC (wie jetzt) oder ein eigenes Max-for-Live-Device?** Vorläufig
+      AbletonOSC, siehe unten.
+
+## Entscheidungen
+
+### Nicht in unser M4L-Device (KeySwitcher / Session Controller) einbauen (27.11.2026)
+
+Unser Device steuert **Session-View-Szenen** über die Web-App auf Railway.
+UnableSet arbeitet auf dem **Arrangement mit Locators**, mit einem lokalen
+Host im LAN. Das sind zwei verschiedene Datenmodelle und zwei verschiedene
+Wege. Beides in ein Device zu stecken, würde keins von beiden besser machen.
+
+### Bridge: vorerst bei AbletonOSC bleiben (vorläufig, 27.11.2026)
+
+| | AbletonOSC (Remote Script, „Weg A“, jetzt) | Eigenes M4L-Device („Weg B“) |
+|---|---|---|
+| Voraussetzung | nur Live 11/12, kein Suite | Max for Live (Suite), Device muss im Set liegen |
+| Position | wird gepollt (~10 Hz) | Observer, beat-genau möglich |
+| Jumps | Timing muss der Host schätzen, außer Live quantisiert selbst | kann im Device auf den Beat warten |
+| Wartung | Upstream-Projekt (MIT), mit dem Fork des Freundes kompatibel | alles selbst gebaut |
+| Last auf Live | Python im Main-Thread | JS-LiveAPI im Main-Thread. Erfahrung vom 02.10.2026: zu viel Abfragen lässt Live hängen |
+
+Begründung: Es funktioniert schon, die Architektur ist hinter dem
+`AbletonBridge`-Interface austauschbar (siehe `umsetzungsplan.md`), und bis
+Heiligabend bleiben vier Wochen. **Auf ein M4L-Device wechseln wir nur, wenn
+der Test zeigt, dass die Jumps nicht sauber auf dem Takt landen.**
+Vorher prüfen: Nutzt die Bridge für Jumps Lives eigene Quantisierung
+(`jump_to_cue` respektiert die globale Quantisierung)? Wenn ja, ist das
+Timing-Argument für M4L weitgehend weg.
+
+## Stand
+
+- **Sheets-View** ist gebaut (Commit `9da15b3`, 27.11.2026, noch nicht gepusht):
+  PDFs aus `<data-dir>/sheets` werden über den Titel den Songs zugeordnet
+  (im Setlist-Editor änderbar). Neue Song-Felder: Tonart, Ending, Sheet.
+  Auf dem Tablet gibt es pdf.js-Ansicht, Vorladen des nächsten Songs,
+  Pedal-Blättern und Vollbild.
+
+## Material (27.11.2026)
+
+- Projekt: `~/Downloads/AC_Heilig Abend 2026 Project/AC_Heilig Abend 2026.als` (Live 12.4.16)
+- Sheets: `~/Downloads/SHEETS/` (6 PDFs)
+- Ablauf: `~/Downloads/ABLAUF Heilig Abend 2026 - für Patrick.docx`
+
+### Analyse des Ableton-Projekts
+
+Das Projekt ist **im AbleSet-Schema** angelegt und wurde schon mit AbleSet
+benutzt (es gibt einen Ordner `AbleSet/` mit Settings, Canvas und Script;
+jumpMode `quantized`, Count-in an, Auto-Jump zum nächsten Song an).
+
+- **23 Locators**: ein Locator pro Song bzw. Song-Teil (`01.1_I have decided`,
+  `01.2 Hört die Engel`, …) und `SONG END` nach jedem Block. Die
+  Gebetsteile (`06.2_Aufruf + Gebet`, `07.2. Aufruf + Gebet`) sind eigene
+  Locators. Gesamt ca. Beat 64–5485.
+- **Spur `SONG`**: Clips mit den Songnamen. Zwei Clips haben keinen Namen
+  (bei 4028 = Macht hoch die Tür 1 und 5149 = Der König ist geboren). Für
+  UnableSet egal, weil es die Locators liest, für AbleSet eventuell nicht.
+- **Spur `Sections`**: 118 Clips mit den Teilen (Count in, Intro, Vers 1,
+  Chorus, Bridge (slowly build) …). **Sections sind hier Clips, keine
+  Locators.**
+- Spuren `TEMPO` (Tempo-Clips), `CLICK`, `CUES +GUIDE`, dann eine Gruppe pro
+  Song mit den Stems, 6 Returns.
+
+Abgleich mit UnableSet:
+
+- ✅ Songs aus Locators und `SONG END` versteht der Parser.
+- ❌ **Sections fehlen.** UnableSet kennt Sections nur als `>Name`-Locators.
+  Die Clips auf der Spur `Sections` liest es nicht (Arrangement-Clips liest es
+  bisher nur für `lyrics*`-Spuren). → Die Spur `Sections` als Quelle für
+  Sections einlesen. Das ist dasselbe Muster wie bei den Lyrics, also nicht
+  viel Arbeit.
+- ⚠️ **Jumps timt der Host selbst.** `setlistEngine` wartet, bis die gepollte
+  Position (~10 Hz) die Grenze überschreitet, und setzt dann
+  `current_song_time`. Dadurch kann ein Jump bis zu ~100 ms plus OSC-Latenz
+  zu spät kommen. Bei 70 BPM ist ein Beat 857 ms lang, die Verspätung ist
+  also hörbar. → Besser: früh `cue_point.jump` schicken und Live selbst mit
+  der globalen Quantisierung auf den Takt warten lassen. Das ist sample-genau
+  und geht weiterhin über AbletonOSC. Für Jumps zum Section-Ende muss dafür
+  die Section ein Locator sein, oder der Befehl kommt einen Takt vorher.
+  **Dieser Punkt entscheidet die Frage OSC oder M4L.** Klappt das, braucht
+  es kein M4L-Device.
+
+### Sheets ↔ Songs (automatische Zuordnung getestet)
+
+| Locator | Sheet |
+|---|---|
+| 01.1 I have decided | ✅ IHaveDecided-HörtIhrEngel_Sheet_A |
+| 01.2 Hört die Engel | ❌ (Datei heißt „HörtIhr**Engel**“, Titel „Hört **die** Engel“) |
+| 02 O holy Night | ❌ (Datei „**Oh**HolyNight“) |
+| 03 Joy to the World | ✅ |
+| 04.1 Im Stall | ✅ |
+| 04.2 Würdig | ❌ (kein eigenes Sheet, gehört zu Im Stall) |
+| 05.1 / 05.3 Wie schön du bist | ✅ |
+| 05.2 Dein Thron | ❌ (gehört zu Wie schön du bist) |
+| 06–08 Macht hoch die Tür | — (es gibt kein PDF) |
+| 08.2 I Have decided | ✅ (Opener-Sheet, passt) |
+| 09 Der König ist geboren | ✅ |
+
+→ Verbesserung: Song-Teile `NN.x` übernehmen das Sheet ihres Blocks `NN`.
+Damit wären Würdig und Dein Thron gelöst. Hört die Engel und O holy Night
+lassen sich im Editor einmal von Hand zuordnen. **Offen: Sheet für Macht
+hoch die Tür?**
+
+### Ablauf (docx) → UnableSet
+
+Die Tabelle hat pro Programmpunkt: Programm, Songtitel, Tonart,
+Arrangement-Hinweise und ENDING. Dazwischen stehen die Nicht-Song-Punkte
+(Begrüßung, Predigt, Übergabegebet, Fürbitte, Abmoderation) mit
+Begleit-Hinweisen.
+
+Vorschlag für die Zuordnung zu den Song-Feldern, die es seit der
+Sheets-View gibt:
+
+- Tonart → `musicalKey`
+- ENDING → `ending`
+- Arrangement-Hinweis → Notizen
+- Nicht-Song-Punkte → als **Hinweis am Ende des vorherigen Songs** bzw. als
+  eigener Eintrag zwischen den Songs, z. B. „Danach: BEGRÜSSUNG – emotional
+  begleiten, schon in der nächsten Tonart (G)“. Er muss in der Performance-
+  und der Sheets-View rechtzeitig zu sehen sein, spätestens ab der letzten
+  Section des Songs.
+
+Auffälligkeiten im Ablauf:
+
+- Song 6–8 „Macht hoch die Tür“ in **H-Dur + Ton F** (vermutlich ein Pad- bzw.
+  Drone-Ton). Abklären.
+- Predigt: mit Graziano klären, ob er Begleitung will.
+- Song 8 → Cut in a cappella „I have decided“ steht auch im Projekt
+  (08.2-Locator).
+
+## Umgesetzt (27.11.2026, noch nicht committet)
+
+1. **Sections-Spur:** Clips auf `Sections` (oder `+SECTIONS`) werden zu
+   Sections. Dabei kam ein Fehler ans Licht: UnableSet fragte
+   `/live/track/get/arrangement_clips` ab, eine Adresse, die es in AbletonOSC
+   nicht gibt (der Simulator hatte sie erfunden). Damit hätten auch die
+   Lyrics-Spuren gegen echtes Live nie funktioniert. Jetzt laufen die echten
+   Adressen `…/arrangement_clips/name` und `…/start_time`.
+2. **Jumps über Lives Quantisierung:** Steht die globale Quantisierung auf
+   **1 Bar** und liegt am Ziel ein Locator, schickt der Host
+   `cue_point/jump` im letzten Takt vor der Grenze (bei *quantized* sofort).
+   Live springt dann selbst sample-genau. Das gilt auch für Autoplay über die
+   `SONG END`-Lücken. Springt Live nicht, springt der Host ½ Beat nach der
+   Grenze selbst. Ebenfalls behoben: Sprünge nutzen jetzt Lives eigenen
+   Locator-Index statt der nach Zeit sortierten Position.
+   Grund für den Umbau: Das Projekt hat Taktartwechsel (4/4, 6/8, 3/8, 3/4)
+   und eine Tempo-Map. Die Takt-Rechnung des Hosts nahm eine feste Taktart
+   ab Beat 0 an und lag deshalb daneben.
+3. **Sheets:** Song-Teile erben das Sheet ihres Blocks, und „H-Dur“ im
+   Dateinamen gilt als Tonart. 15 von 16 Locators finden ihr Sheet
+   automatisch. Für „O holy Night“ setzt das Ablauf-CSV das Sheet.
+4. **Ablauf:** Der CSV-Import liest zusätzlich die Spalten `Tonart`,
+   `Ending`, `Notizen`, `Danach` und `Sheet`. Neues Song-Feld `afterwards`
+   („Danach“): Es steht auf dem iPad und in der Performance-Ansicht und wird
+   ab der letzten Section (mindestens 32 Beats vor Songende) groß
+   eingeblendet. Fertige Datei:
+   `~/Downloads/AC_Heilig Abend 2026 Project/UnableSet/ablauf-heiligabend-2026.csv`
+   (alle 16 Locators zugeordnet, mit dem echten Set geprüft).
+5. Macht hoch die Tür: Sheet in H-Dur (`SHEETS/Macht hoch die Tür H-Dur.pdf`)
+   Akkord für Akkord gegen die C-Fassung geprüft, passt. „Ton F“ =
+   Tuning-Hinweis, steht als Tonart „H-Dur + Ton F“ bei 06–08.
+
+Tests: shared 90, bridge 47, server 65, alle grün; Typecheck und Lint sauber.
+
+## Offen / am echten Live testen
+
+- [ ] In Live: globale Quantisierung auf **1 Bar** prüfen (Pflicht für die
+      sample-genauen Sprünge).
+- [ ] AbletonOSC installiert? (Remote Script in Live aktivieren)
+- [ ] Mit dem Set testen: Autoplay über `SONG END` (z. B. 604 → 848),
+      quantized-Sprung im 6/8-Teil (Im Stall), Jump zum Section-Ende.
+- [ ] Prüfen, ob Live einen schon übergebenen Sprung verwirft, wenn man
+      danach „Jetzt springen“ drückt. Bis das geklärt ist: Safe Mode an.
+- [ ] **Autoplay-Frage:** In AbleSet war „Auto-Jump to next Song“ an. Das
+      heißt, nach `SONG END` läuft es direkt in den nächsten Song. Soll das an
+      Heiligabend so sein, oder muss nach jedem Block gestoppt werden
+      (Begrüßung, Predigt …)? UnableSet hat dafür bisher nur `+STOP` bzw.
+      STOP-Locators und keinen globalen Schalter.
+- [ ] Start: `--data-dir` auf `…/AC_Heilig Abend 2026 Project/UnableSet`,
+      `--sheets-dir ~/Downloads/SHEETS`, dann im Setlist-Editor CSV
+      importieren.
+
+## Verlauf
+
+- **27.11.2026 (3):** Schritte 1–4 umgesetzt (siehe „Umgesetzt“). Sheet für
+  Macht hoch die Tür in H-Dur geliefert und geprüft.
+- **27.11.2026 (2):** Ableton-Projekt, Sheets und Ablauf analysiert. Ergebnisse
+  siehe „Material“.
+
+- **27.11.2026:** Ein Gespräch ging verloren (VS Code wurde geschlossen),
+  vermutlich das zur Sheets-View, deren Commit noch lokal liegt. Diese Datei
+  angelegt. Entscheidungen: nicht ins M4L-Device; AbletonOSC vorerst behalten.
