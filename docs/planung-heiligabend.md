@@ -225,6 +225,40 @@ Tests: shared 90, bridge 47, server 65, alle grün; Typecheck und Lint sauber.
       `--sheets-dir ~/Downloads/SHEETS`, dann im Setlist-Editor CSV
       importieren.
 
+## Testanleitung (27.11.2026)
+
+Voraussetzungen: AbleSet beenden (Port 39051 und Steuerung von Live).
+AbletonOSC ist auf dem Mac noch nicht installiert (in `Remote Scripts`
+liegt nur touchAble). Globale Quantisierung im Set: schon 1 Bar ✅.
+
+1. AbletonOSC: von github.com/ideoforms/AbletonOSC laden, den Ordner als
+   `AbletonOSC` nach `~/Music/Ableton/User Library/Remote Scripts/`
+   kopieren, Live neu starten, unter Einstellungen → Link/Tempo/MIDI →
+   Control Surface „AbletonOSC“ wählen.
+2. Starten:
+   `npx pnpm@10.33.0 install && npx pnpm@10.33.0 build`, dann
+   `node packages/server/dist/index.js --data-dir "$HOME/Downloads/AC_Heilig Abend 2026 Project/UnableSet" --sheets-dir "$HOME/Downloads/SHEETS"`
+3. `http://localhost:4400` öffnen → Setlist → „⇧ Import“ → Inhalt von
+   `ablauf-heiligabend-2026.csv` einfügen → Name „Heiligabend 2026“.
+4. iPad im selben WLAN: QR-Code unter Settings → Tab „Sheets“.
+5. Prüfliste:
+   - [ ] Sections im Fortschrittsbalken (Performance) für alle Songs
+   - [ ] Sheets wechseln mit dem Song, O holy Night zeigt OhHolyNight
+   - [ ] DANACH-Banner groß im Outro/Big Ending von Hört die Engel
+   - [ ] Stopp: ab Outro von Hört die Engel spielen → stoppt bei SONG END,
+         Playhead steht auf O holy Night
+   - [ ] Autoplay über Lücke: ab „Outro“ von O holy Night → springt auf dem
+         Takt in Joy to the World (Host-Log: „Locator-Sprung an Live übergeben“)
+   - [ ] Quantized in 6/8: in Im Stall „Next“ → Sprung auf der Taktgrenze
+   - [ ] Loop: ab „Tag“ von Macht hoch die Tür 1 → bei „Aufruf + Gebet
+         +LOOPFULL“ loopt es, Banner da; „Loop beenden“ → läuft in Macht
+         hoch die Tür 2
+   - [ ] Section-Jump während Playback (Klick auf eine Section): kommt der
+         Sprung pünktlich? Diese Sections sind Clips ohne Locator, deshalb
+         springt hier der Host (bis ~100 ms spät).
+   - [ ] Sprung übergeben, dann „Jetzt“: springt Live danach trotzdem noch?
+         (Bis das geklärt ist: Safe Mode an)
+
 ## Verlauf
 
 - **27.11.2026 (4):** Stopps laut Ablauf (CSV-Spalte `Stop`), Auto-Loops
