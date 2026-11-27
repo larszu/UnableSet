@@ -6,6 +6,7 @@
 import { useAppStore, selectSongById } from '../store.js';
 import { send } from '../ws.js';
 import { Button } from './ui.js';
+import { LoopBanner } from './LoopBanner.js';
 
 export function TransportControls() {
   const transport = useAppStore((s) => s.transport);
@@ -61,6 +62,8 @@ export function TransportControls() {
           </span>
         ) : null}
       </div>
+
+      <LoopBanner />
 
       {engine.queued ? (
         <div

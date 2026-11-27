@@ -261,7 +261,8 @@ Der Parser (`packages/bridge/src/locatorParser.ts`) versteht:
 | `SONG END` | beendet den laufenden Song; bis zum nächsten Locator ist „kein Song" |
 | `STOP` | wie `SONG END`, zusätzlich `stopAfter` für den beendeten Song |
 | `+STOP` (Token im Songnamen) | Playback soll am Songende anhalten |
-| `+LOOP:4` (Token an einer Section) | Section als loop-bar markieren (Anzahl optional) |
+| `+LOOP` / `+LOOP:4` (Token an einer Section) | Auto-Loop: beim Betreten setzt der Host das Loop-Bracket; mit Zahl nach n Durchläufen gelöst, sonst bis „Loop beenden" |
+| `+LOOPFULL` | wie `+LOOP`; solange der Loop läuft, warten Sprünge (*quantized*/*dynamic*) bis zum Ende des Durchlaufs |
 | `+KEY` / `+KEY:VALUE` | generische Flags — geparst, weitere Auswertung folgt |
 
 **Sections-Spur:** Clips auf einer Spur namens `Sections` (oder mit

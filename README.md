@@ -47,7 +47,8 @@ Setlist — **ohne die Live-Session anzufassen** und **ohne Internetverbindung**
   (Fußcontroller; Hardware optional)
 - **Import**: Plaintext und **CSV/BandHelper-Export** (Titel-Spalte wird
   automatisch erkannt; optionale Spalten `Tonart`, `Ending`, `Notizen`,
-  `Danach`, `Sheet` landen als Overrides am Setlist-Eintrag — so kommt ein
+  `Danach`, `Sheet` und `Stop` (ja = am Songende anhalten) landen als
+  Overrides am Setlist-Eintrag — so kommt ein
   Gottesdienst-Ablauf in die Setlist); **Multi-File-Projekte** (Live-Datei pro Song, direkt
   aus der App öffnen)
 - **OSC-Out-Feed** an Floor-Displays/Licht/Video (herstellerneutral) +
@@ -194,7 +195,8 @@ z. B. als systemd-Service mit `Restart=always` (Watchdog).
 | `Songtitel` | startet einen Song |
 | `Songtitel {Beschreibung}` | mit Beschreibung |
 | `>Chorus` | Section innerhalb des laufenden Songs |
-| `>Drop +LOOP:4` | loop-bare Section |
+| `>Drop +LOOP:4` | Section loopt automatisch (hier 4 Durchläufe, ohne Zahl bis „Loop beenden") |
+| `>Gebet +LOOPFULL` | wie `+LOOP`, ein Sprung wartet aber immer bis zum Ende des Durchlaufs |
 | `*Irgendwas` | wird ignoriert |
 | `SONG END` | beendet den laufenden Song (Lücke bis zum nächsten) |
 | `STOP` | beendet den Song, Playback hält dort an |

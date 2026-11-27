@@ -16,6 +16,7 @@ import {
   useAppStore,
 } from '../store.js';
 import { send } from '../ws.js';
+import { LoopBanner } from '../components/LoopBanner.js';
 import { PdfPages, type PdfPagesHandle } from '../sheets/PdfPages.js';
 import { prefetchSheet } from '../sheets/pdf.js';
 
@@ -186,6 +187,8 @@ export function SheetsView() {
           </div>
         ) : null}
       </header>
+
+      {following ? <LoopBanner compact /> : null}
 
       {afterwardsNow && song?.afterwards ? (
         <div

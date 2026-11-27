@@ -19,6 +19,7 @@ import {
   jumpBoundaryFor,
   jumpTargetBeats,
   quarterBeatsPerBar,
+  sectionAtBeat,
   songWithOverrides,
   type EngineState,
   type JumpMode,
@@ -71,6 +72,12 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   private prevPositionBeats = 0;
   private inTick = false;
   private armed: ArmedJump | null = null;
+  /** Section, in der der Playhead zuletzt war (Auto-Loop beim Betreten). */
+  private lastSectionId: string | undefined;
+  /** Auto-Loop dieser Section wurde beendet — bis zum Verlassen nicht neu setzen. */
+  private loopDismissedId: string | undefined;
+  /** Wie oft der aktive Section-Loop schon zurückgesprungen ist. */
+  private loopWraps = 0;
 
   constructor(
     private readonly bridge: AbletonBridge,
@@ -259,9 +266,13 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     if (enabled) {
       this.bridge.setLoop(section.startBeat, section.lengthBeats, true);
       this.state.loopSectionId = sectionId;
+      this.loopWraps = 0;
+      if (this.loopDismissedId === sectionId) this.loopDismissedId = undefined;
     } else {
       this.bridge.setLoopEnabled(false);
       delete this.state.loopSectionId;
+      // Auto-Loop nicht sofort wieder setzen, solange der Playhead hier ist
+      this.loopDismissedId = sectionId;
     }
     this.emitChanged();
   }
@@ -269,6 +280,8 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   private clearSectionLoop(): void {
     if (!this.state.loopSectionId) return;
     this.bridge.setLoopEnabled(false);
+    // Auto-Loop erst nach Verlassen der Section wieder zulassen
+    this.loopDismissedId = this.state.loopSectionId;
     delete this.state.loopSectionId;
   }
 
@@ -298,7 +311,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
         if (!this.armed && this.state.queued) {
           const currentSong = findSongAtBeat(this.songs, prev);
           const boundary = jumpBoundaryFor(
-            this.state.jumpMode,
+            this.jumpModeAt(currentSong, prev),
             prev,
             transport.timeSig,
             currentSong,
@@ -323,6 +336,8 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
           }
         }
       }
+
+      if (transport.isPlaying && !jumped && !this.armed) this.handleSectionLoops(prev, now, transport);
 
       // Erst NACH der Grenz-Behandlung den Eintrag zur Position syncen —
       // sonst würde der Arrangement-Nachbar die Setlist-Reihenfolge kapern.
@@ -360,7 +375,8 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       const cue = this.cueAt(target);
       if (!cue) return;
 
-      if (this.state.jumpMode === 'quantized') {
+      const mode = this.jumpModeAt(currentSong, now);
+      if (mode === 'quantized') {
         // Live springt an seiner nächsten Taktgrenze — die kennt Live auch
         // bei Taktartwechseln besser als jede Rechnung hier.
         this.arm({
@@ -372,7 +388,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
         }, cue);
         return;
       }
-      const boundary = jumpBoundaryFor(this.state.jumpMode, now, transport.timeSig, currentSong);
+      const boundary = jumpBoundaryFor(mode, now, transport.timeSig, currentSong);
       if (boundary === null || Math.abs(boundary - target) < EPSILON) return;
       if (!this.boundaryDue(now, boundary, barBeats, leadBeats, currentSong)) return;
       this.arm({
@@ -406,6 +422,75 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       entryId: next.entryId,
       ...(entry ? { endingEntryId: entry.entryId } : {}),
     }, cue);
+  }
+
+  /**
+   * Jump-Modus an dieser Stelle: In einem laufenden `+LOOPFULL`-Loop wird
+   * der Durchlauf immer zu Ende gespielt (wie AbleSet) — dort gilt
+   * „Section-Ende" statt Takt.
+   */
+  private jumpModeAt(song: Song | undefined, positionBeats: number): JumpMode {
+    const mode = this.state.jumpMode;
+    if (mode !== 'quantized' && mode !== 'dynamic') return mode;
+    const section = song ? sectionAtBeat(song, positionBeats) : undefined;
+    const looping = section !== undefined && section.id === this.state.loopSectionId;
+    return looping && section.loop?.mode === 'full' ? 'endOfSection' : mode;
+  }
+
+  /**
+   * Auto-Loops (`+LOOP`/`+LOOPFULL`): beim Betreten der Section das Loop-
+   * Bracket setzen, `+LOOP:n` nach n Durchläufen lösen, und den Loop vor
+   * einem gequeueten Sprung am Section-Ende rechtzeitig freigeben.
+   */
+  private handleSectionLoops(prev: number, now: number, transport: BridgeTransport): void {
+    const song = findSongAtBeat(this.songs, now);
+    const section = song ? sectionAtBeat(song, now) : undefined;
+    if (section?.id !== this.lastSectionId) {
+      this.lastSectionId = section?.id;
+      if (this.loopDismissedId !== section?.id) this.loopDismissedId = undefined;
+    }
+
+    const looped = this.state.loopSectionId ? this.sectionById(this.state.loopSectionId) : undefined;
+    if (looped) {
+      const end = looped.startBeat + looped.lengthBeats;
+      const inside = (beats: number) => beats >= looped.startBeat - EPSILON && beats < end + EPSILON;
+      if (now < prev - 0.5 && inside(now) && inside(prev)) {
+        this.loopWraps += 1;
+        const count = looped.loop?.count;
+        if (typeof count === 'number' && this.loopWraps >= count - 1) {
+          this.loopDismissedId = looped.id;
+          this.clearSectionLoop();
+          this.emitChanged();
+          return;
+        }
+      }
+      if (this.state.queued && !this.armed) {
+        // Sonst wirft der Loop den Playhead zurück, bevor die Grenze erreicht ist
+        const boundary = jumpBoundaryFor(this.jumpModeAt(song, now), now, transport.timeSig, song);
+        const barBeats = quarterBeatsPerBar(transport.timeSig);
+        if (boundary !== null && Math.abs(boundary - end) < EPSILON && end - now <= barBeats) {
+          this.clearSectionLoop();
+          this.emitChanged();
+        }
+      }
+      return;
+    }
+
+    if (section?.loop && this.loopDismissedId !== section.id) {
+      this.bridge.setLoop(section.startBeat, section.lengthBeats, true);
+      this.state.loopSectionId = section.id;
+      this.loopWraps = 0;
+      this.log(`Auto-Loop: ${section.name}`);
+      this.emitChanged();
+    }
+  }
+
+  private sectionById(sectionId: string): Section | undefined {
+    for (const song of this.songs) {
+      const section = song.sections.find((candidate) => candidate.id === sectionId);
+      if (section) return section;
+    }
+    return undefined;
   }
 
   /** Liegt die Grenze im letzten Takt davor (mit genug Vorlauf) und auf einer Taktgrenze? */

@@ -311,6 +311,74 @@ describe('SetlistEngine', () => {
     });
   });
 
+  describe('Auto-Loops (+LOOP / +LOOPFULL)', () => {
+    // Song D: Gebet-Teil loopt (24 Beats), danach geht es nahtlos weiter
+    const loopFull = { enabled: false, count: 'infinite' as const, mode: 'full' as const };
+    const songD = makeSong('d', 200, 72, {
+      sections: [
+        { id: 'd#0', name: 'Aufruf', startBeat: 200, lengthBeats: 24 },
+        { id: 'd#1', name: 'Gebet', startBeat: 224, lengthBeats: 24, loop: loopFull },
+        { id: 'd#2', name: 'Vers', startBeat: 248, lengthBeats: 24 },
+      ],
+    });
+
+    beforeEach(() => {
+      engine.setSongs([songA, songB, songC, songD]);
+      engine.setActiveSetlist({
+        id: 't', name: 'T', entries: [{ entryId: 'e-d', songId: 'd' }, { entryId: 'e-a', songId: 'a' }],
+      });
+      tick(210, false); // Startposition ohne Grenz-Überschreitung
+    });
+
+    it('setzt das Loop-Bracket beim Betreten der Section', () => {
+      tick(220);
+      expect(bridge.loop.enabled).toBe(false);
+      tick(224.1);
+      expect(bridge.actions).toContain('loop:224:24:true');
+      expect(engine.getState().loopSectionId).toBe('d#1');
+    });
+
+    it('„Loop beenden" löst den Loop und setzt ihn in derselben Section nicht neu', () => {
+      tick(224.1);
+      engine.loopSection('d', 'd#1', false);
+      tick(230);
+      tick(240);
+      expect(bridge.loop.enabled).toBe(false);
+      expect(engine.getState().loopSectionId).toBeUndefined();
+      tick(248.2); // weiter in den Vers
+      tick(225); // später wieder in die Gebet-Section: Auto-Loop greift erneut
+      expect(engine.getState().loopSectionId).toBe('d#1');
+    });
+
+    it('+LOOP:n löst den Loop nach n Durchläufen', () => {
+      const counted = makeSong('d', 200, 72, {
+        sections: [
+          { id: 'd#0', name: 'Aufruf', startBeat: 200, lengthBeats: 24 },
+          { id: 'd#1', name: 'Gebet', startBeat: 224, lengthBeats: 24, loop: { enabled: false, count: 2, mode: 'standard' } },
+          { id: 'd#2', name: 'Vers', startBeat: 248, lengthBeats: 24 },
+        ],
+      });
+      engine.setSongs([songA, songB, songC, counted]);
+      tick(224.1);
+      tick(247.9);
+      tick(224.05); // erster Rücksprung → zweiter Durchlauf läuft, danach Schluss
+      expect(engine.getState().loopSectionId).toBeUndefined();
+      expect(bridge.loop.enabled).toBe(false);
+    });
+
+    it('+LOOPFULL: quantized wartet bis zum Loop-Ende und löst den Loop davor', () => {
+      tick(224.1);
+      engine.queue('a', 'e-a');
+      tick(229); // nächste Taktgrenze (232) wird ignoriert
+      tick(232.2);
+      expect(bridge.actions.filter((action) => action.startsWith('pos:'))).toEqual([]);
+      tick(244.5); // letzter Takt vor dem Loop-Ende: Loop wird gelöst
+      expect(bridge.loop.enabled).toBe(false);
+      tick(248.05);
+      expect(bridge.actions).toContain('pos:0');
+    });
+  });
+
   describe('Played-Tracking', () => {
     it('markPlayed togglet', () => {
       engine.markPlayed('e-a', true);

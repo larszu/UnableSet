@@ -9,8 +9,11 @@ import type { SetlistEntry, Song } from './types.js';
 
 const TITLE_HEADERS = ['title', 'song title', 'name', 'song', 'titel', 'songname', 'locator'];
 
-/** Optionale Ablauf-Spalten → Song-Felder (Setlist-Overrides). `Sheet` = Dateiname im Sheets-Ordner. */
-const FIELD_HEADERS: Record<keyof CsvSongFields, string[]> = {
+/**
+ * Optionale Ablauf-Spalten → Song-Felder (Setlist-Overrides). `Sheet` =
+ * Dateiname im Sheets-Ordner; `Stop` siehe unten.
+ */
+const FIELD_HEADERS: Record<Exclude<keyof CsvSongFields, 'stopAfter'>, string[]> = {
   musicalKey: ['tonart', 'key', 'musical key'],
   ending: ['ending', 'ende'],
   notes: ['notizen', 'notes', 'arrangement', 'hinweis', 'hinweise'],
@@ -18,7 +21,14 @@ const FIELD_HEADERS: Record<keyof CsvSongFields, string[]> = {
   sheet: ['sheet', 'pdf'],
 };
 
-export type CsvSongFields = Partial<Pick<Song, 'musicalKey' | 'ending' | 'notes' | 'afterwards' | 'sheet'>>;
+/** Spalte „Stop": ja/x/1 → Playback hält am Songende an, nein/0 → läuft weiter. */
+const STOP_HEADERS = ['stop', 'stopp', 'anhalten'];
+const YES = /^(ja|j|yes|y|x|1|true|stop|stopp)$/i;
+const NO = /^(nein|n|no|0|false|weiter)$/i;
+
+export type CsvSongFields = Partial<
+  Pick<Song, 'musicalKey' | 'ending' | 'notes' | 'afterwards' | 'sheet' | 'stopAfter'>
+>;
 
 export interface CsvSetlistRow {
   title: string;
@@ -95,6 +105,7 @@ export function parseSetlistRowsFromCsv(csv: string): CsvSetlistRow[] {
   const columns = Object.entries(FIELD_HEADERS)
     .map(([field, names]) => [field, header.findIndex((name) => names.includes(name))] as const)
     .filter(([, index]) => index >= 0);
+  const stopColumn = header.findIndex((name) => STOP_HEADERS.includes(name));
 
   const rows: CsvSetlistRow[] = [];
   for (const line of lines.slice(1)) {
@@ -104,8 +115,11 @@ export function parseSetlistRowsFromCsv(csv: string): CsvSetlistRow[] {
     const fields: CsvSongFields = {};
     for (const [field, index] of columns) {
       const value = cells[index]?.trim();
-      if (value) fields[field as keyof CsvSongFields] = value;
+      if (value) fields[field as Exclude<keyof CsvSongFields, 'stopAfter'>] = value;
     }
+    const stop = stopColumn >= 0 ? cells[stopColumn]?.trim() ?? '' : '';
+    if (YES.test(stop)) fields.stopAfter = true;
+    else if (NO.test(stop)) fields.stopAfter = false;
     rows.push({ title, fields });
   }
   return rows;

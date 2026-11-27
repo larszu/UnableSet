@@ -206,17 +206,30 @@ Tests: shared 90, bridge 47, server 65, alle grün; Typecheck und Lint sauber.
       quantized-Sprung im 6/8-Teil (Im Stall), Jump zum Section-Ende.
 - [ ] Prüfen, ob Live einen schon übergebenen Sprung verwirft, wenn man
       danach „Jetzt springen“ drückt. Bis das geklärt ist: Safe Mode an.
-- [ ] **Autoplay-Frage:** In AbleSet war „Auto-Jump to next Song“ an. Das
-      heißt, nach `SONG END` läuft es direkt in den nächsten Song. Soll das an
-      Heiligabend so sein, oder muss nach jedem Block gestoppt werden
-      (Begrüßung, Predigt …)? UnableSet hat dafür bisher nur `+STOP` bzw.
-      STOP-Locators und keinen globalen Schalter.
+- [x] **Autoplay-Frage (27.11.2026):** Patrick: stoppen, wo es laut Ablauf
+      Sinn ergibt. Umgesetzt über die neue CSV-Spalte `Stop`:
+      - **Stopp** nach 01.2 (→ Begrüßung), 05.3 (→ Predigt), 08.2
+        (→ Abmoderation) und 09 (Ende). Nach dem Stopp steht der Playhead
+        schon am nächsten Song, Play startet ihn.
+      - **Weiter ohne Stopp** 02 → 03 → 04 → 05: Im Ablauf steht dazwischen
+        kein Programmpunkt. Live springt über die `SONG END`-Lücken.
+        ⚠️ Am echten Ablauf prüfen, ob dort wirklich direkt weitergespielt
+        wird.
+      - **Übergabegebet und Fürbitte:** Das Set hat dafür schon die Sections
+        `Aufruf + Gebet +LOOPFULL` (4514–4538 und 4703–4727). UnableSet
+        startet solche Auto-Loops jetzt wie AbleSet von selbst. „Loop beenden“
+        (auf der Bühne und auf dem iPad) lässt den Durchlauf zu Ende laufen,
+        danach geht es nahtlos in Macht hoch die Tür 2 bzw. 3. Ein gequeueter
+        Sprung wartet bei `+LOOPFULL` immer das Loop-Ende ab.
 - [ ] Start: `--data-dir` auf `…/AC_Heilig Abend 2026 Project/UnableSet`,
       `--sheets-dir ~/Downloads/SHEETS`, dann im Setlist-Editor CSV
       importieren.
 
 ## Verlauf
 
+- **27.11.2026 (4):** Stopps laut Ablauf (CSV-Spalte `Stop`), Auto-Loops
+  `+LOOP`/`+LOOPFULL` mit Knopf „Loop beenden“. Commits `0bab1f8`/`ac0f548`
+  sind gepusht, dieser Stand ist lokal committet.
 - **27.11.2026 (3):** Schritte 1–4 umgesetzt (siehe „Umgesetzt“). Sheet für
   Macht hoch die Tür in H-Dur geliefert und geprüft.
 - **27.11.2026 (2):** Ableton-Projekt, Sheets und Ablauf analysiert. Ergebnisse

@@ -18,9 +18,14 @@ export function songIdFor(title: string, startBeat: number): string {
   return `${slug || 'song'}@${startBeat}`;
 }
 
+/**
+ * `+LOOP` / `+LOOP:n` / `+LOOPFULL` (wie AbleSet): die Section loopt
+ * automatisch, sobald der Playhead sie erreicht. `+LOOPFULL` spielt einen
+ * angefangenen Durchlauf vor einem Sprung immer zu Ende.
+ */
 function sectionLoopFromFlags(flags: Map<string, string | true>): Section['loop'] {
-  if (!flags.has('LOOP')) return undefined;
-  const value = flags.get('LOOP');
+  if (!flags.has('LOOP') && !flags.has('LOOPFULL')) return undefined;
+  const value = flags.get('LOOP') ?? flags.get('LOOPFULL');
   const count = typeof value === 'string' ? Number.parseInt(value, 10) : NaN;
   return {
     enabled: false,

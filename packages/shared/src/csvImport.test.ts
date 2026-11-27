@@ -51,9 +51,9 @@ describe('parseSongTitlesFromCsv', () => {
 
 describe('Ablauf-CSV (Tonart, Ending, Notizen, Danach)', () => {
   const csv = [
-    'Titel;Tonart;Ending;Notizen;Danach;Sheet',
-    '01.1_I have decided;A-Dur;;"Cinematischer Ton, eine Stimme";;Opener.pdf',
-    '01.2 Hört die Engel;A-Dur;Big Ending;;"BEGRÜSSUNG – emotional begleiten, schon in G"',
+    'Titel;Tonart;Ending;Notizen;Danach;Sheet;Stop',
+    '01.1_I have decided;A-Dur;;"Cinematischer Ton, eine Stimme";;Opener.pdf;nein',
+    '01.2 Hört die Engel;A-Dur;Big Ending;;"BEGRÜSSUNG – emotional begleiten, schon in G";;ja',
     'Unbekannt;C;;;',
   ].join('\n');
 
@@ -61,7 +61,7 @@ describe('Ablauf-CSV (Tonart, Ending, Notizen, Danach)', () => {
     const rows = parseSetlistRowsFromCsv(csv);
     expect(rows[0]).toEqual({
       title: '01.1_I have decided',
-      fields: { musicalKey: 'A-Dur', notes: 'Cinematischer Ton, eine Stimme', sheet: 'Opener.pdf' },
+      fields: { musicalKey: 'A-Dur', notes: 'Cinematischer Ton, eine Stimme', sheet: 'Opener.pdf', stopAfter: false },
     });
     expect(rows[1].fields.afterwards).toBe('BEGRÜSSUNG – emotional begleiten, schon in G');
     expect(rows[1].fields.ending).toBe('Big Ending');
@@ -78,6 +78,7 @@ describe('Ablauf-CSV (Tonart, Ending, Notizen, Danach)', () => {
       musicalKey: 'A-Dur',
       ending: 'Big Ending',
       afterwards: 'BEGRÜSSUNG – emotional begleiten, schon in G',
+      stopAfter: true,
     });
   });
 
