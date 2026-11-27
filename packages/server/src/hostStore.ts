@@ -21,6 +21,7 @@ import {
   type ProjectFileInfo,
   type ServerMessage,
   type Setlist,
+  type SheetFile,
   type Song,
   type TrackInfo,
   type TransportState,
@@ -44,6 +45,7 @@ export class HostStore extends EventEmitter<HostStoreEvents> {
   private mirrors: MirrorTargetStatus[] = [];
   private midi: MidiState = { ...INITIAL_MIDI };
   private projects: ProjectFileInfo[] = [];
+  private sheets: SheetFile[] = [];
   private shared: Record<string, string | number | boolean> = {};
 
   constructor(serverVersion: string, initialBridge: BridgeStatus) {
@@ -66,6 +68,7 @@ export class HostStore extends EventEmitter<HostStoreEvents> {
       mirrors: this.mirrors,
       midi: this.midi,
       projects: this.projects,
+      sheets: this.sheets,
       shared: this.shared,
     };
   }
@@ -195,6 +198,15 @@ export class HostStore extends EventEmitter<HostStoreEvents> {
 
   getProjects(): ProjectFileInfo[] {
     return this.projects;
+  }
+
+  setSheets(sheets: SheetFile[]): void {
+    this.sheets = sheets;
+    this.emit('broadcast', { type: 'sheets', sheets });
+  }
+
+  getSheets(): SheetFile[] {
+    return this.sheets;
   }
 
   setShared(key: string, value: string | number | boolean): void {

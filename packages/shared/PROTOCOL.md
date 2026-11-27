@@ -52,6 +52,7 @@ Snapshot.
 | `midiMappingDelete` | `index` | MIDI-Mapping entfernen |
 | `setlistImportCsv` | `name`, `csv` | Import aus CSV/BandHelper-Export (Titel-Spalte) |
 | `projectOpen` | `path` | Registrierte Live-Projektdatei öffnen (Multi-File) |
+| `refreshSheets` | – | Sheets-Ordner neu einlesen (sonst automatisch per Datei-Watcher) |
 | `sendOsc` | `message: OscMessage` | Canvas: OSC an die Out-Ziele senden |
 | `sharedSet` | `key`, `value` | Canvas: geteilten Script-Wert setzen |
 
@@ -70,6 +71,7 @@ Snapshot.
 | `mirrors` | `mirrors` | Status der Backup-Rigs (M6) |
 | `midi` | `midi: MidiState` | MIDI-Zustand, Mappings, Learn-Modus |
 | `projects` | `projects` | Registrierte Live-Projektdateien |
+| `sheets` | `sheets` | PDFs im Sheets-Ordner (`{file, size, mtimeMs}`) |
 | `shared` | `values` | Geteilter Key-Value-Store (Canvas-Scripting) |
 | `pong` | `id`, `sentAt`, `serverTime` | Antwort auf `ping` |
 
@@ -81,6 +83,15 @@ Snapshot.
 | `GET /api/state` | Voller Host-State als JSON |
 | `GET /api/info` | LAN-URLs des Hosts (QR-Code-Quelle) |
 | `GET /api/setlist/export.txt` | Plaintext-Export der aktiven Setlist |
+| `GET /api/sheets/<datei>` | Sheet-PDF (siehe unten) |
+
+`GET /api/sheets/<datei>` liefert ein Sheet-PDF aus — nur Dateinamen aus der
+eingelesenen Liste (Allowlist), der URL-Teil wird nie als Pfad benutzt. Clients
+hängen `?v=<mtimeMs>` als Cache-Buster an (`sheetUrl()`).
+
+Songs tragen dazu die optionalen Felder `musicalKey`, `ending` und `sheet`
+(meist als Setlist-Override). `sheet` fehlt → Zuordnung über den Titel
+(`matchSheet()`), `''` → ausdrücklich kein Sheet.
 
 ---
 

@@ -6,6 +6,7 @@
  *   unableset-server [--http-port 4400] [--osc-host 127.0.0.1]
  *                    [--osc-port 11000] [--osc-listen-port 11001]
  *                    [--osc-remote-port 9000] [--data-dir ./unableset-data]
+ *                    [--sheets-dir <data-dir>/sheets]
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -72,6 +73,7 @@ const appOptions: Parameters<typeof createHostApp>[0] = {
   log,
 };
 if (clientDistPath) appOptions.clientDistPath = clientDistPath;
+if (config.sheetsDir) appOptions.sheetsDir = resolve(config.sheetsDir);
 const app = createHostApp(appOptions);
 
 // OSC-Fernsteuerung (TouchOSC / Companion / Fußcontroller-Gateways)

@@ -14,6 +14,8 @@ export interface HostConfig {
   /** 0 = OSC-Fernsteuerung deaktiviert. */
   oscRemotePort: number;
   dataDir: string;
+  /** PDF-Sheets; ohne Angabe `<dataDir>/sheets`. */
+  sheetsDir?: string;
   /** Backup-Rigs für die M6-Redundanz ("host:port,host2:port2"). */
   mirrorTargets: { address: string; port: number }[];
   /** Ziele für den OSC-Out-Feed ("host:port,…"). */
@@ -36,6 +38,7 @@ export function parseConfig(argv: string[]): HostConfig {
       'osc-listen-port': { type: 'string' },
       'osc-remote-port': { type: 'string' },
       'data-dir': { type: 'string' },
+      'sheets-dir': { type: 'string' },
       mirror: { type: 'string' },
       'osc-out': { type: 'string' },
       'no-mdns': { type: 'boolean' },
@@ -56,6 +59,7 @@ export function parseConfig(argv: string[]): HostConfig {
     oscListenPort: toPort(values['osc-listen-port'], ABLETON_OSC_DEFAULT_RECEIVE_PORT),
     oscRemotePort: toPort(values['osc-remote-port'], OSC_REMOTE_DEFAULT_PORT),
     dataDir: typeof values['data-dir'] === 'string' ? values['data-dir'] : './unableset-data',
+    ...(typeof values['sheets-dir'] === 'string' ? { sheetsDir: values['sheets-dir'] } : {}),
     mirrorTargets: parseHostPortList(typeof values.mirror === 'string' ? values.mirror : ''),
     oscOutTargets: parseHostPortList(typeof values['osc-out'] === 'string' ? values['osc-out'] : ''),
     mdns: values['no-mdns'] !== true,

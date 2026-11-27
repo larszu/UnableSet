@@ -33,6 +33,7 @@ import { OSC_OUT } from '@unableset/shared';
 import { MidiManager } from './midiMapping.js';
 import { readJsonWithBackup } from './util/atomicWrite.js';
 import { AblesetCompatServer } from './ablesetCompat.js';
+import { createSheetLibrary } from './sheets.js';
 
 export interface HostAppOptions {
   bridge: AbletonBridge;
@@ -45,6 +46,8 @@ export interface HostAppOptions {
   oscOutTargets?: OscOutTarget[];
   /** UDP-Port für die AbleSet-Companion-Kompatibilität (0 = aus). */
   ablesetPort?: number;
+  /** Ordner mit PDF-Sheets; Standard `<dataDir>/sheets`, ohne beides keine Sheets. */
+  sheetsDir?: string;
   log?: (message: string) => void;
 }
 
@@ -283,6 +286,20 @@ export function createHostApp(options: HostAppOptions): HostApp {
     }
   };
 
+  // --- Sheets (PDF-Charts für die Sheets-View) -----------------------------------
+  const sheetsDir =
+    options.sheetsDir ?? (options.dataDir ? join(options.dataDir, 'sheets') : undefined);
+  const sheetLibrary = sheetsDir
+    ? createSheetLibrary(
+        sheetsDir,
+        (sheets) => {
+          store.setSheets(sheets);
+          log(`Sheets: ${sheets.length} PDF(s) in ${sheetsDir}`);
+        },
+        log,
+      )
+    : null;
+
   // --- Persistierten Zustand laden ---------------------------------------------
   const ready = (async () => {
     if (options.dataDir) {
@@ -385,6 +402,11 @@ export function createHostApp(options: HostAppOptions): HostApp {
       // --- Multi-File-Projekte ---
       case 'projectOpen':
         openProject(message.path);
+        break;
+
+      // --- Sheets ---
+      case 'refreshSheets':
+        void sheetLibrary?.refresh();
         break;
 
       // --- Canvas & Scripting ---
@@ -590,6 +612,22 @@ export function createHostApp(options: HostAppOptions): HostApp {
       .type('text/plain')
       .send(setlistToText(store.getActiveSetlist(), store.getSongs()));
   });
+  /**
+   * Sheet-PDF ausliefern — nur Dateien aus der eingelesenen Liste (Allowlist),
+   * der Name aus der URL wird nie als Pfad benutzt.
+   */
+  app.get('/api/sheets/:file', (req, res) => {
+    const sheet = store.getSheets().find((candidate) => candidate.file === req.params.file);
+    if (!sheetsDir || !sheet) {
+      res.status(404).json({ error: 'Sheet nicht gefunden' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    res.type('application/pdf');
+    res.sendFile(join(sheetsDir, sheet.file), (error) => {
+      if (error && !res.headersSent) res.status(404).json({ error: 'Sheet nicht lesbar' });
+    });
+  });
   if (options.clientDistPath) {
     app.use(express.static(options.clientDistPath));
   }
@@ -658,6 +696,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
     close: async () => {
       clock.stop();
       midi?.stop();
+      sheetLibrary?.close();
       ablesetCompat?.close();
       oscOut.close();
       store.off('broadcast', broadcast);

@@ -28,6 +28,12 @@ Setlist — **ohne die Live-Session anzufassen** und **ohne Internetverbindung**
   Setlist-Eintrag (nicht zum Arrangement-Nachbarn); `STOP` hält an und
   bereitet den nächsten Song vor
 - **Section-Loops** über das native Ableton-Loop-Bracket
+- **Sheets (PDF-Charts) auf dem Tablet**: PDFs in `<data-dir>/sheets` (oder
+  `--sheets-dir`) werden den Songs über den Titel zugeordnet (änderbar im
+  Setlist-Editor) und folgen dem laufenden Song — iPad quer: Seiten
+  nebeneinander, hoch: untereinander; Tonart, Ending und Notizen darüber,
+  nächster Song wird vorgeladen; Blättern per Wischen oder Pedal (Bild ↑/↓,
+  Pfeil ↑/↓), Vorschau anderer Sheets, Vollbild, Hell/Dunkel
 - **Views pro Gerät**: Performance (Bühne), Setlist (MD), Lyrics-Teleprompter
   (Akkordzeilen + Auto-Scroll, **beat-synchron aus MIDI-Clips**), Mixer
   (Volume/Mute/Solo), **Canvas** (eigene Steuer-Oberfläche mit Buttons/OSC/
@@ -167,6 +173,7 @@ pnpm screenshots        # README-Screenshots headless neu erzeugen
 | `--osc-port` | `11000` | AbletonOSC-Empfangsport |
 | `--osc-listen-port` | `11001` | Antwort-Port |
 | `--osc-remote-port` | `9000` | OSC-Fernsteuerung (0 = aus) |
+| `--sheets-dir` | `<data-dir>/sheets` | Ordner mit PDF-Sheets (wird beobachtet, neue Dateien erscheinen von selbst) |
 | `--data-dir` | `./unableset-data` | Setlists/Settings (Tipp: in den Live-Projektordner legen — dann zieht beim Umzug alles mit) |
 | `--mirror` | – | Backup-Rigs für Redundanz, z. B. `192.168.1.20:11000` |
 | `--osc-out` | – | Ziele für den Status-Feed, z. B. `192.168.1.30:8000` |

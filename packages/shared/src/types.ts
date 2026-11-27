@@ -69,6 +69,15 @@ export interface Song {
   stopAfter: boolean;
   preRollBars?: number;
   transpose?: number;
+  /** Tonart für die Anzeige (z. B. „A-Dur", „H-Dur + Ton F"). */
+  musicalKey?: string;
+  /** Hinweis zum Songende (z. B. „Big Ending", „runterfahren"). */
+  ending?: string;
+  /**
+   * Zugeordnetes Sheet (Dateiname im Sheets-Ordner). Fehlt das Feld, wird
+   * über den Titel automatisch zugeordnet; `''` heißt ausdrücklich „kein Sheet".
+   */
+  sheet?: string;
   midiOnEnter?: MidiMessage[];
   oscOnEnter?: OscMessage[];
   skip?: boolean;
@@ -204,6 +213,15 @@ export interface ProjectFileInfo {
   path: string;
 }
 
+/** PDF im Sheets-Ordner des Hosts (Noten/Charts für die Sheets-View). */
+export interface SheetFile {
+  /** Dateiname (ohne Pfad) — zugleich die ID. */
+  file: string;
+  size: number;
+  /** Änderungszeit; Clients hängen sie als Cache-Buster an die URL. */
+  mtimeMs: number;
+}
+
 /** Uhrzeit-basierte Aktion („um 20:00 → Play"). */
 export interface ClockRule {
   id: string;
@@ -227,6 +245,8 @@ export interface HostState {
   mirrors: MirrorTargetStatus[];
   midi: MidiState;
   projects: ProjectFileInfo[];
+  /** PDFs im Sheets-Ordner (`<data-dir>/sheets` bzw. `--sheets-dir`). */
+  sheets: SheetFile[];
   /** Geteilter Key-Value-Store für Canvas-Scripte (shared()/setShared()). */
   shared: Record<string, string | number | boolean>;
 }

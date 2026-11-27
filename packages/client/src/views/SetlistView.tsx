@@ -6,7 +6,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { oscMessagesToText, parseOscLines } from '@unableset/shared';
+import { matchSheet, oscMessagesToText, parseOscLines } from '@unableset/shared';
 import type { Setlist, SetlistEntry, Song } from '@unableset/shared';
 import {
   resolveEntry,
@@ -439,6 +439,33 @@ function EntryRow({
             defaultValue={song.notes ?? ''}
             onCommit={(value) => patchOverrides({ notes: value })}
           />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="block text-sm">
+              <span className="text-xs uppercase tracking-wider text-stage-muted">Tonart</span>
+              <input
+                defaultValue={song.musicalKey ?? ''}
+                placeholder="z. B. A-Dur"
+                onBlur={(event) =>
+                  patchOverrides({
+                    musicalKey: (event.target.value.trim() || undefined) as string,
+                  })
+                }
+                className="mt-1 w-full rounded-lg border border-stage-border bg-stage-surface-2 p-2 text-base sm:text-sm"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="text-xs uppercase tracking-wider text-stage-muted">Ending</span>
+              <input
+                defaultValue={song.ending ?? ''}
+                placeholder="z. B. Big Ending"
+                onBlur={(event) =>
+                  patchOverrides({ ending: (event.target.value.trim() || undefined) as string })
+                }
+                className="mt-1 w-full rounded-lg border border-stage-border bg-stage-surface-2 p-2 text-base sm:text-sm"
+              />
+            </label>
+            <SheetPicker song={song} onChange={(sheet) => patchOverrides({ sheet: sheet as string })} />
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm">
               <span className="text-xs uppercase tracking-wider text-stage-muted">
@@ -509,6 +536,48 @@ function EntryRow({
         </div>
       ) : null}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Sheet-Zuordnung: automatisch (über den Titel), keins oder eine Datei
+// ---------------------------------------------------------------------------
+
+function SheetPicker({
+  song,
+  onChange,
+}: {
+  song: Song;
+  /** `undefined` = automatisch, `''` = kein Sheet, sonst Dateiname. */
+  onChange: (sheet: string | undefined) => void;
+}) {
+  const sheets = useAppStore((s) => s.sheets);
+  const auto = matchSheet(song.title, sheets);
+  const value = song.sheet === undefined ? '__auto' : song.sheet === '' ? '__none' : song.sheet;
+  const missing = song.sheet && !sheets.some((sheet) => sheet.file === song.sheet);
+
+  return (
+    <label className="block text-sm">
+      <span className="text-xs uppercase tracking-wider text-stage-muted">Sheet (PDF)</span>
+      <select
+        value={value}
+        data-testid="sheet-picker"
+        onChange={(event) => {
+          const next = event.target.value;
+          onChange(next === '__auto' ? undefined : next === '__none' ? '' : next);
+        }}
+        className="mt-1 w-full rounded-lg border border-stage-border bg-stage-surface-2 p-2 text-base sm:text-sm"
+      >
+        <option value="__auto">Automatisch{auto ? ` (${auto})` : ' (keins gefunden)'}</option>
+        <option value="__none">Kein Sheet</option>
+        {missing ? <option value={song.sheet}>{song.sheet} (fehlt)</option> : null}
+        {sheets.map((sheet) => (
+          <option key={sheet.file} value={sheet.file}>
+            {sheet.file}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 

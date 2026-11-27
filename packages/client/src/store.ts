@@ -13,13 +13,21 @@ import {
   type ServerMessage,
   type Setlist,
   type SetlistEntry,
+  type SheetFile,
   type Song,
   type TrackInfo,
   type TransportState,
 } from '@unableset/shared';
 
 export type ConnectionState = 'connecting' | 'open' | 'closed';
-export type ViewTab = 'performance' | 'setlist' | 'lyrics' | 'mixer' | 'canvas' | 'settings';
+export type ViewTab =
+  | 'performance'
+  | 'setlist'
+  | 'sheets'
+  | 'lyrics'
+  | 'mixer'
+  | 'canvas'
+  | 'settings';
 
 /** Pro Gerät gespeicherte, unkritische Präferenzen (localStorage). */
 interface LocalPrefs {
@@ -63,6 +71,7 @@ interface AppState {
   mirrors: MirrorTargetStatus[];
   midi: MidiState;
   projects: ProjectFileInfo[];
+  sheets: SheetFile[];
   shared: Record<string, string | number | boolean>;
 
   view: ViewTab;
@@ -94,6 +103,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   mirrors: [],
   midi: INITIAL_MIDI,
   projects: [],
+  sheets: [],
   shared: {},
 
   view: prefs.view,
@@ -119,6 +129,8 @@ export const useAppStore = create<AppState>((set, get) => ({
           mirrors: message.state.mirrors,
           midi: message.state.midi,
           projects: message.state.projects,
+          // ältere Hosts kennen keine Sheets
+          sheets: message.state.sheets ?? [],
           shared: message.state.shared,
         });
         break;
@@ -151,6 +163,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         break;
       case 'projects':
         set({ projects: message.projects });
+        break;
+      case 'sheets':
+        set({ sheets: message.sheets });
         break;
       case 'shared':
         set({ shared: message.values });

@@ -5,6 +5,7 @@ import { StatusBadge } from './components/ui.js';
 import { PerformanceView } from './views/PerformanceView.js';
 import { SetlistView } from './views/SetlistView.js';
 import { LyricsView } from './views/LyricsView.js';
+import { SheetsView } from './views/SheetsView.js';
 import { MixerView } from './views/MixerView.js';
 import { CanvasView } from './views/CanvasView.js';
 import { SettingsView } from './views/SettingsView.js';
@@ -12,6 +13,7 @@ import { SettingsView } from './views/SettingsView.js';
 const TABS: { id: ViewTab; label: string }[] = [
   { id: 'performance', label: 'Performance' },
   { id: 'setlist', label: 'Setlist' },
+  { id: 'sheets', label: 'Sheets' },
   { id: 'lyrics', label: 'Lyrics' },
   { id: 'mixer', label: 'Mixer' },
   { id: 'canvas', label: 'Canvas' },
@@ -31,7 +33,12 @@ export default function App() {
   useWakeLock();
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 p-3 sm:p-6">
+    <div
+      className={`mx-auto flex min-h-dvh flex-col gap-4 p-3 sm:p-6 ${
+        // Sheets brauchen die volle Breite (iPad quer: zwei Seiten nebeneinander)
+        view === 'sheets' ? 'max-w-none sm:py-3' : 'max-w-5xl'
+      }`}
+    >
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-black tracking-tight sm:text-2xl">UnableSet</h1>
         <div className="flex flex-wrap gap-2">
@@ -82,6 +89,7 @@ export default function App() {
       <main className="flex-1">
         {view === 'performance' ? <PerformanceView /> : null}
         {view === 'setlist' ? <SetlistView /> : null}
+        {view === 'sheets' ? <SheetsView /> : null}
         {view === 'lyrics' ? <LyricsView /> : null}
         {view === 'mixer' ? <MixerView /> : null}
         {view === 'canvas' ? <CanvasView /> : null}

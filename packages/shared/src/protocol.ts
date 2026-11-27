@@ -17,6 +17,7 @@ import type {
   OscMessage,
   ProjectFileInfo,
   RemoteActionName,
+  SheetFile,
   Setlist,
   Song,
   SongId,
@@ -74,6 +75,8 @@ export type ClientMessage =
   | { type: 'setlistImportCsv'; name: string; csv: string }
   // --- Multi-File-Projekte (M8) ---
   | { type: 'projectOpen'; path: string }
+  // --- Sheets (PDF-Charts) ---
+  | { type: 'refreshSheets' }
   // --- Canvas & Scripting (M7) ---
   | { type: 'sendOsc'; message: OscMessage }
   | { type: 'sharedSet'; key: string; value: string | number | boolean };
@@ -94,6 +97,7 @@ export type ServerMessage =
   | { type: 'mirrors'; mirrors: MirrorTargetStatus[] }
   | { type: 'midi'; midi: MidiState }
   | { type: 'projects'; projects: ProjectFileInfo[] }
+  | { type: 'sheets'; sheets: SheetFile[] }
   | { type: 'shared'; values: Record<string, string | number | boolean> }
   | { type: 'pong'; id: number; sentAt: number; serverTime: number };
 
@@ -131,6 +135,7 @@ const CLIENT_MESSAGE_TYPES = new Set([
   'refreshLyrics',
   'setlistImportCsv',
   'projectOpen',
+  'refreshSheets',
   'sendOsc',
   'sharedSet',
 ]);
@@ -147,6 +152,7 @@ const SERVER_MESSAGE_TYPES = new Set([
   'mirrors',
   'midi',
   'projects',
+  'sheets',
   'shared',
   'pong',
 ]);
