@@ -131,6 +131,42 @@ describe('buildSongsFromCuePoints – Sections', () => {
   });
 });
 
+describe('buildSongsFromCuePoints mit Sections-Spur', () => {
+  it('Clips der Sections-Spur werden Sections des umschließenden Songs', () => {
+    const songs = buildSongsFromCuePoints(
+      [cue('01_Opener', 64), cue('SONG END', 128), cue('02_Ballade', 160)],
+      224,
+      [cue('Count in', 64), cue('Intro', 68), cue('Chorus', 100), cue('Count in', 160), cue('Vers', 166)],
+    );
+    expect(songs.map((song) => song.title)).toEqual(['01_Opener', '02_Ballade']);
+    expect(songs[0].sections.map((s) => [s.name, s.startBeat, s.lengthBeats])).toEqual([
+      ['Count in', 64, 4],
+      ['Intro', 68, 32],
+      ['Chorus', 100, 28],
+    ]);
+    expect(songs[1].sections.map((s) => s.name)).toEqual(['Count in', 'Vers']);
+  });
+
+  it('Section-Locator gewinnt gegen einen Clip an derselben Stelle', () => {
+    const songs = buildSongsFromCuePoints(
+      [cue('Song', 0), cue('>Drop +LOOP:4', 16)],
+      64,
+      [cue('Intro', 0), cue('Drop (Clip)', 16)],
+    );
+    expect(songs[0].sections.map((s) => s.name)).toEqual(['Intro', 'Drop']);
+    expect(songs[0].sections[1].loop?.count).toBe(4);
+  });
+
+  it('„*"-Clips und Clips außerhalb von Songs werden ignoriert', () => {
+    const songs = buildSongsFromCuePoints(
+      [cue('Song', 16), cue('SONG END', 48)],
+      64,
+      [cue('Vorspiel', 0), cue('*Notiz', 20), cue('Vers', 24), cue('Nachspiel', 50)],
+    );
+    expect(songs[0].sections.map((s) => s.name)).toEqual(['Song', 'Vers']);
+  });
+});
+
 describe('songIdFor', () => {
   it('erzeugt stabile, lesbare IDs', () => {
     expect(songIdFor('Highway Star', 64)).toBe('highway-star@64');

@@ -6,6 +6,7 @@ import {
   nextBarBoundary,
   sectionAtBeat,
 } from './jump.js';
+import { afterwardsDue } from './jump.js';
 import type { Section, Song } from './types.js';
 
 function makeSong(startBeat: number, lengthBeats: number, sections: Section[] = []): Song {
@@ -122,5 +123,27 @@ describe('jumpTargetBeats', () => {
 
   it('Pre-Roll nie vor den Songanfang', () => {
     expect(jumpTargetBeats(song, song.sections[0], 4, [4, 4])).toBe(32);
+  });
+});
+
+describe('afterwardsDue', () => {
+  const song = {
+    id: 's', title: 'S', tags: [], startBeat: 100, lengthBeats: 200, autoplayNext: true, stopAfter: false,
+    sections: [
+      { id: 'a', name: 'Vers', startBeat: 100, lengthBeats: 100 },
+      { id: 'b', name: 'Outro', startBeat: 200, lengthBeats: 88 },
+      { id: 'c', name: 'Big Ending', startBeat: 288, lengthBeats: 12 },
+    ],
+  };
+  it('kurzes Big Ending: mindestens die letzten 32 Beats', () => {
+    expect(afterwardsDue(song, 267)).toBe(false);
+    expect(afterwardsDue(song, 268)).toBe(true);
+    expect(afterwardsDue(song, 299)).toBe(true);
+    expect(afterwardsDue(song, 300)).toBe(false);
+  });
+  it('lange letzte Section: ab ihrem Anfang', () => {
+    const long = { ...song, sections: song.sections.slice(0, 2).map((s) => (s.id === 'b' ? { ...s, lengthBeats: 100 } : s)) };
+    expect(afterwardsDue(long, 199)).toBe(false);
+    expect(afterwardsDue(long, 200)).toBe(true);
   });
 });

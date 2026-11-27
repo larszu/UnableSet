@@ -235,6 +235,82 @@ describe('SetlistEngine', () => {
     });
   });
 
+  describe('Locator-Sprünge über Lives Quantisierung', () => {
+    beforeEach(() => {
+      bridge.transport.launchQuantization = 4;
+      // Lives Index weicht absichtlich von der Zeit-Reihenfolge ab
+      bridge.cuePoints = [
+        { name: 'C', timeBeats: 80, index: 0 },
+        { name: 'A', timeBeats: 0, index: 1 },
+        { name: 'B', timeBeats: 32, index: 2 },
+      ];
+    });
+
+    function tickAt(positionBeats: number): void {
+      bridge.transport.isPlaying = true;
+      bridge.transport.positionBeats = positionBeats;
+      engine.handleTransportTick({ ...bridge.transport });
+    }
+
+    it('Autoplay über eine Lücke: Sprung geht im letzten Takt an Live, kein Host-Sprung', () => {
+      tickAt(20);
+      expect(bridge.actions).not.toContain('jump:0');
+      tickAt(29); // 3 Beats vor dem Songende (A endet bei 32), Setlist: A → C
+      expect(bridge.actions).toContain('jump:0');
+      tickAt(31.5);
+      tickAt(80.2); // Live ist an der Taktgrenze gesprungen
+      expect(bridge.actions.filter((action) => action.startsWith('pos:'))).toEqual([]);
+      expect(engine.getState().currentEntryId).toBe('e-c');
+      expect(engine.getState().playedEntryIds).toContain('e-a');
+    });
+
+    it('springt Live nicht, springt der Host selbst (Fallback)', () => {
+      tickAt(29);
+      expect(bridge.actions).toContain('jump:0');
+      tickAt(32.6);
+      expect(bridge.actions).toContain('pos:80');
+      expect(engine.getState().currentEntryId).toBe('e-c');
+    });
+
+    it('quantized: Queue geht sofort an Live, der Queue-Eintrag verschwindet beim Ankommen', () => {
+      tickAt(5);
+      engine.queue('b', 'e-b');
+      tickAt(5.1);
+      expect(bridge.actions).toContain('jump:2');
+      expect(engine.getState().queued?.songId).toBe('b');
+      tickAt(32.1);
+      expect(engine.getState().queued).toBeUndefined();
+      expect(engine.getState().currentEntryId).toBe('e-b');
+    });
+
+    it('endOfSection: erst im letzten Takt vor dem Section-Ende', () => {
+      engine.setJumpMode('endOfSection');
+      tickAt(4);
+      engine.queue('c', 'e-c');
+      tickAt(8);
+      expect(bridge.actions).not.toContain('jump:0');
+      tickAt(13); // Section a#0 endet bei 16
+      expect(bridge.actions).toContain('jump:0');
+    });
+
+    it('ohne Quantisierung „1 Bar" bleibt es beim Host-Sprung', () => {
+      bridge.transport.launchQuantization = 0;
+      tickAt(29);
+      expect(bridge.actions).not.toContain('jump:0');
+      tickAt(32.05);
+      expect(bridge.actions).toContain('pos:80');
+    });
+
+    it('Stop verwirft den übergebenen Sprung', () => {
+      tickAt(29);
+      bridge.transport.isPlaying = false;
+      engine.handleTransportTick({ ...bridge.transport });
+      tickAt(29.5);
+      // neu übergeben, weil der alte Sprung mit dem Stop verfallen ist
+      expect(bridge.actions.filter((action) => action === 'jump:0')).toHaveLength(2);
+    });
+  });
+
   describe('Played-Tracking', () => {
     it('markPlayed togglet', () => {
       engine.markPlayed('e-a', true);

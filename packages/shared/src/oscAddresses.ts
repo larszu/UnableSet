@@ -27,6 +27,8 @@ export const OSC_ADDR = {
     getSignatureDenominator: '/live/song/get/signature_denominator',
     getNumTracks: '/live/song/get/num_tracks',
     getTrackNames: '/live/song/get/track_names',
+    /** Globale Quantisierung (Live-Enum; 4 = 1 Takt). Bestimmt, wann `cue_point/jump` greift. */
+    getClipTriggerQuantization: '/live/song/get/clip_trigger_quantization',
     startPlaying: '/live/song/start_playing',
     stopPlaying: '/live/song/stop_playing',
     continuePlaying: '/live/song/continue_playing',
@@ -37,7 +39,10 @@ export const OSC_ADDR = {
   },
   track: {
     getName: '/live/track/get/name',
-    getArrangementClips: '/live/track/get/arrangement_clips',
+    /** Antwort jeweils `track_id, [wert, …]` — eine Adresse pro Eigenschaft. */
+    getArrangementClipNames: '/live/track/get/arrangement_clips/name',
+    getArrangementClipStarts: '/live/track/get/arrangement_clips/start_time',
+    getArrangementClipLengths: '/live/track/get/arrangement_clips/length',
     getVolume: '/live/track/get/volume',
     setVolume: '/live/track/set/volume',
     getMute: '/live/track/get/mute',
@@ -53,7 +58,11 @@ export const OSC_LISTEN_PROPS = [
   'is_playing',
   'signature_numerator',
   'signature_denominator',
+  'clip_trigger_quantization',
 ] as const;
+
+/** `clip_trigger_quantization`-Wert für „1 Bar" (Lives Enum: 0 None, 1 8 Bars, 2 4 Bars, 3 2 Bars, 4 1 Bar, …). */
+export const LIVE_QUANTIZATION_ONE_BAR = 4;
 
 export function oscStartListen(prop: string): string {
   return `/live/song/start_listen/${prop}`;

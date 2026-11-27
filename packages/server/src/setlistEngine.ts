@@ -13,10 +13,12 @@
 import { EventEmitter } from 'node:events';
 import {
   INITIAL_ENGINE,
+  LIVE_QUANTIZATION_ONE_BAR,
   crossedBoundary,
   findSongAtBeat,
   jumpBoundaryFor,
   jumpTargetBeats,
+  quarterBeatsPerBar,
   songWithOverrides,
   type EngineState,
   type JumpMode,
@@ -34,12 +36,41 @@ export interface SetlistEngineEvents {
 
 const EPSILON = 1e-6;
 
+/**
+ * So früh muss ein Locator-Sprung vor der Grenze bei Live sein. AbletonOSC
+ * arbeitet eingehende Nachrichten nur in ~100-ms-Ticks ab, dazu kommt das
+ * Positions-Polling (100 ms) — mit Reserve.
+ */
+const CUE_LEAD_SECONDS = 0.35;
+/** Eine gemeldete Position bis so weit hinter dem Ziel gilt als „angekommen". */
+const ARRIVAL_TOLERANCE_BEATS = 2;
+/** Springt Live bis so weit hinter der Grenze nicht, springt der Host selbst. */
+const FALLBACK_GRACE_BEATS = 0.5;
+
+/**
+ * Ein an Live übergebener Locator-Sprung (`cue_point/jump`): Live führt ihn
+ * selbst an der nächsten Taktgrenze aus — sample-genau, ohne dass Polling-
+ * oder OSC-Latenz den Zeitpunkt verschieben. Der Host wartet nur noch, bis
+ * die Position am Ziel auftaucht.
+ */
+interface ArmedJump {
+  kind: 'queued' | 'autoplay';
+  target: number;
+  /** Bis hierhin muss Live gesprungen sein, sonst springt der Host selbst. */
+  deadline: number;
+  songId: SongId;
+  entryId?: string;
+  /** autoplay: Eintrag des Songs, der gerade zu Ende geht. */
+  endingEntryId?: string;
+}
+
 export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   private state: EngineState = { ...INITIAL_ENGINE, playedEntryIds: [] };
   private songs: Song[] = [];
   private setlist: Setlist = { id: 'default', name: 'Alle Songs', entries: [] };
   private prevPositionBeats = 0;
   private inTick = false;
+  private armed: ArmedJump | null = null;
 
   constructor(
     private readonly bridge: AbletonBridge,
@@ -254,9 +285,17 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       this.prevPositionBeats = now;
       let jumped = false;
 
-      if (transport.isPlaying) {
-        // 1) Gequeueter Sprung an der Modus-Grenze
-        if (this.state.queued) {
+      if (!transport.isPlaying) {
+        // Stop verwirft Lives gequeueten Locator-Sprung
+        this.armed = null;
+      } else if (this.armed) {
+        jumped = this.followArmedJump(prev, now);
+      } else {
+        // 0) Kommt eine Grenze in Reichweite, den Sprung an Live übergeben
+        this.armCueJumpIfDue(now, transport);
+
+        // 1) Gequeueter Sprung an der Modus-Grenze (Host springt selbst)
+        if (!this.armed && this.state.queued) {
           const currentSong = findSongAtBeat(this.songs, prev);
           const boundary = jumpBoundaryFor(
             this.state.jumpMode,
@@ -271,7 +310,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
         }
 
         // 2) Songende erreicht → Autoplay/STOP über die Setlist-Reihenfolge
-        if (!jumped) {
+        if (!jumped && !this.armed) {
           const song = findSongAtBeat(this.songs, prev);
           if (song) {
             const end = song.startBeat + song.lengthBeats;
@@ -287,10 +326,156 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
 
       // Erst NACH der Grenz-Behandlung den Eintrag zur Position syncen —
       // sonst würde der Arrangement-Nachbar die Setlist-Reihenfolge kapern.
-      if (!jumped) this.syncCurrentEntry(now);
+      if (!jumped && !this.armed) this.syncCurrentEntry(now);
     } finally {
       this.inTick = false;
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Locator-Sprünge über Lives eigene Quantisierung
+  // -------------------------------------------------------------------------
+
+  /**
+   * Übergibt den nächsten fälligen Sprung an Live, sobald die Grenze im
+   * letzten Takt davor liegt. Voraussetzungen: globale Quantisierung „1 Bar",
+   * am Ziel liegt ein Locator, und die Grenze liegt auf einer Taktgrenze
+   * (Locator-Position oder ganze Takte ab Songanfang). Sonst bleibt alles
+   * beim bisherigen Weg (Host springt beim Überschreiten der Grenze).
+   */
+  private armCueJumpIfDue(now: number, transport: BridgeTransport): void {
+    if (transport.launchQuantization !== LIVE_QUANTIZATION_ONE_BAR) return;
+    const barBeats = quarterBeatsPerBar(transport.timeSig);
+    const leadBeats = (CUE_LEAD_SECONDS * transport.bpm) / 60;
+    const currentSong = findSongAtBeat(this.songs, now);
+
+    const queued = this.state.queued;
+    if (queued) {
+      const song = this.songById(queued.songId);
+      if (!song) return;
+      const section = queued.sectionId
+        ? song.sections.find((candidate) => candidate.id === queued.sectionId)
+        : undefined;
+      const target = jumpTargetBeats(song, section, section ? this.state.preRollBars : 0, transport.timeSig);
+      const cue = this.cueAt(target);
+      if (!cue) return;
+
+      if (this.state.jumpMode === 'quantized') {
+        // Live springt an seiner nächsten Taktgrenze — die kennt Live auch
+        // bei Taktartwechseln besser als jede Rechnung hier.
+        this.arm({
+          kind: 'queued',
+          target,
+          deadline: now + 2 * barBeats,
+          songId: song.id,
+          ...(queued.entryId ? { entryId: queued.entryId } : {}),
+        }, cue);
+        return;
+      }
+      const boundary = jumpBoundaryFor(this.state.jumpMode, now, transport.timeSig, currentSong);
+      if (boundary === null || Math.abs(boundary - target) < EPSILON) return;
+      if (!this.boundaryDue(now, boundary, barBeats, leadBeats, currentSong)) return;
+      this.arm({
+        kind: 'queued',
+        target,
+        deadline: boundary + FALLBACK_GRACE_BEATS,
+        songId: song.id,
+        ...(queued.entryId ? { entryId: queued.entryId } : {}),
+      }, cue);
+      return;
+    }
+
+    // Autoplay über eine Lücke (SONG END) oder in abweichender Setlist-Reihenfolge
+    if (!currentSong) return;
+    const entry = this.entryForSong(currentSong.id);
+    const resolved = entry ? (this.resolvedSong(entry) ?? currentSong) : currentSong;
+    if (resolved.stopAfter || !resolved.autoplayNext) return;
+    const next = this.nextEntryAfter(entry?.entryId ?? this.currentOrPositionEntryId());
+    const nextSong = next ? this.resolvedSong(next) : undefined;
+    if (!next || !nextSong) return;
+    const songEnd = currentSong.startBeat + currentSong.lengthBeats;
+    if (Math.abs(nextSong.startBeat - songEnd) < EPSILON) return; // läuft ohnehin weiter
+    const cue = this.cueAt(nextSong.startBeat);
+    if (!cue) return;
+    if (!this.boundaryDue(now, songEnd, barBeats, leadBeats, currentSong)) return;
+    this.arm({
+      kind: 'autoplay',
+      target: nextSong.startBeat,
+      deadline: songEnd + FALLBACK_GRACE_BEATS,
+      songId: nextSong.id,
+      entryId: next.entryId,
+      ...(entry ? { endingEntryId: entry.entryId } : {}),
+    }, cue);
+  }
+
+  /** Liegt die Grenze im letzten Takt davor (mit genug Vorlauf) und auf einer Taktgrenze? */
+  private boundaryDue(
+    now: number,
+    boundary: number,
+    barBeats: number,
+    leadBeats: number,
+    song: Song | undefined,
+  ): boolean {
+    const remaining = boundary - now;
+    if (remaining > barBeats + EPSILON || remaining <= leadBeats) return false;
+    if (this.cueAt(boundary)) return true;
+    if (!song) return false;
+    const bars = (boundary - song.startBeat) / barBeats;
+    return Math.abs(bars - Math.round(bars)) < 1e-6;
+  }
+
+  /** Locator (mit Lives Index) an genau dieser Position. */
+  private cueAt(beats: number): { index: number } | undefined {
+    const cue = this.bridge
+      .getCuePoints()
+      .find((candidate) => candidate.index !== undefined && Math.abs(candidate.timeBeats - beats) < 1e-6);
+    return cue?.index !== undefined ? { index: cue.index } : undefined;
+  }
+
+  private arm(jump: ArmedJump, cue: { index: number }): void {
+    // Ein Section-Loop würde Live vor der Grenze zurückwerfen
+    this.clearSectionLoop();
+    this.bridge.jumpToCuePoint(cue.index);
+    this.armed = jump;
+    this.log(`Locator-Sprung an Live übergeben → Beat ${jump.target}`);
+  }
+
+  /** Wartet auf Lives Sprung; bleibt er aus, springt der Host selbst. */
+  private followArmedJump(prev: number, now: number): boolean {
+    const armed = this.armed;
+    if (!armed) return false;
+    const atTarget = (beats: number) =>
+      beats >= armed.target - 0.01 && beats <= armed.target + ARRIVAL_TOLERANCE_BEATS;
+    if (atTarget(now) && !atTarget(prev)) {
+      this.completeArmedJump(armed);
+      return true;
+    }
+    if (now >= armed.deadline) {
+      this.log(`Live ist nicht gesprungen — Host springt selbst auf Beat ${armed.target}`);
+      this.teleport(armed.target);
+      this.completeArmedJump(armed);
+      return true;
+    }
+    return false;
+  }
+
+  private completeArmedJump(armed: ArmedJump): void {
+    this.armed = null;
+    if (armed.kind === 'autoplay') {
+      if (armed.endingEntryId) this.markPlayed(armed.endingEntryId, true);
+    } else {
+      const queued = this.state.queued;
+      // Nur den Queue-Eintrag abräumen, der wirklich gesprungen ist
+      if (queued && queued.songId === armed.songId && queued.entryId === armed.entryId) {
+        delete this.state.queued;
+      }
+    }
+    if (armed.entryId) this.state.currentEntryId = armed.entryId;
+    else {
+      const match = this.playableEntries().find((candidate) => candidate.songId === armed.songId);
+      if (match) this.state.currentEntryId = match.entryId;
+    }
+    this.emitChanged();
   }
 
   /** Eintrag, der gerade „dran" ist: currentEntry, wenn er zum Song passt. */
@@ -353,6 +538,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       : undefined;
     const target = jumpTargetBeats(song, section, section ? this.state.preRollBars : 0, timeSig);
 
+    this.armed = null;
     this.clearSectionLoop();
     this.teleport(target);
     if (queued.entryId) this.state.currentEntryId = queued.entryId;

@@ -56,6 +56,11 @@ const POSITION_PIN_TOLERANCE_BEATS = 2;
 /** Kleine Rücksprünge bei laufendem Playback = überholte UDP-Pakete. */
 const BACKWARD_JITTER_BEATS = 0.5;
 
+/** Spur, deren Clips Sections sind: „Sections" (wie AbleSet) oder `+SECTIONS` im Namen. */
+export function isSectionsTrackName(name: string): boolean {
+  return name.trim().toLowerCase() === 'sections' || /(^|\s)\+SECTIONS\b/i.test(name);
+}
+
 function argValues(packet: OscPacket): unknown[] {
   return packet.args.map((arg) => arg.value);
 }
@@ -231,32 +236,53 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
 
   /**
    * Lyric-Zeilen: Arrangement-Clips aller Tracks, deren Name mit "lyrics"
-   * beginnt. Antwortformate sind tolerant geparst (String + Zeit[, Länge]).
+   * beginnt (Clip-Name = Zeile, Clip-Start = Timing).
    */
   async refreshLyricLines(): Promise<CuePoint[]> {
-    const nameArgs = await this.request(OSC_ADDR.song.getTrackNames).catch(() => []);
-    const lines: CuePoint[] = [];
-    for (let index = 0; index < nameArgs.length; index++) {
-      const trackName = nameArgs[index];
-      if (typeof trackName !== 'string' || !trackName.toLowerCase().startsWith('lyrics')) {
-        continue;
-      }
-      const clipArgs = await this.request(OSC_ADDR.track.getArrangementClips, [index]).catch(
-        () => [] as unknown[],
-      );
-      // Muster: … name(string), start(number)[, länge(number)] …
-      for (let i = 0; i < clipArgs.length; i++) {
-        const name = clipArgs[i];
-        const start = clipArgs[i + 1];
-        if (typeof name === 'string' && typeof start === 'number') {
-          lines.push({ name, timeBeats: start });
-          i += typeof clipArgs[i + 2] === 'number' ? 2 : 1;
-        }
-      }
-    }
-    lines.sort((a, b) => a.timeBeats - b.timeBeats);
+    const lines = await this.readClipsOfTracks((name) => name.toLowerCase().startsWith('lyrics'));
     this.emit('lyricLines', lines);
     return lines;
+  }
+
+  async refreshSectionClips(): Promise<CuePoint[]> {
+    const sections = await this.readClipsOfTracks(isSectionsTrackName);
+    this.emit('sectionClips', sections);
+    return sections;
+  }
+
+  /** Arrangement-Clips (Name + Start) aller Tracks, deren Name passt — nach Zeit sortiert. */
+  private async readClipsOfTracks(matches: (trackName: string) => boolean): Promise<CuePoint[]> {
+    const nameArgs = await this.request(OSC_ADDR.song.getTrackNames).catch(() => [] as unknown[]);
+    const clips: CuePoint[] = [];
+    for (let index = 0; index < nameArgs.length; index++) {
+      const trackName = nameArgs[index];
+      if (typeof trackName !== 'string' || !matches(trackName)) continue;
+      clips.push(...(await this.readArrangementClips(index)));
+    }
+    clips.sort((a, b) => a.timeBeats - b.timeBeats);
+    return clips;
+  }
+
+  /**
+   * AbletonOSC liefert Namen und Startzeiten über getrennte Adressen, jeweils
+   * als `track_id, [wert, …]` in derselben Clip-Reihenfolge.
+   */
+  private async readArrangementClips(trackIndex: number): Promise<CuePoint[]> {
+    const names = await this.request(OSC_ADDR.track.getArrangementClipNames, [trackIndex]).catch(
+      () => [] as unknown[],
+    );
+    const starts = await this.request(OSC_ADDR.track.getArrangementClipStarts, [trackIndex]).catch(
+      () => [] as unknown[],
+    );
+    const clips: CuePoint[] = [];
+    for (let i = 1; i < names.length && i < starts.length; i++) {
+      const name = names[i];
+      const start = starts[i];
+      if (typeof name === 'string' && typeof start === 'number') {
+        clips.push({ name, timeBeats: start });
+      }
+    }
+    return clips;
   }
 
   async refreshTracks(): Promise<TrackInfo[]> {
@@ -314,7 +340,7 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
       const name = args[i];
       const time = args[i + 1];
       if (typeof name === 'string' && typeof time === 'number') {
-        cuePoints.push({ name, timeBeats: time });
+        cuePoints.push({ name, timeBeats: time, index: i / 2 });
       }
     }
     cuePoints.sort((a, b) => a.timeBeats - b.timeBeats);
@@ -377,7 +403,9 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
       this.queryNumber(OSC_ADDR.song.getCurrentSongTime),
       this.queryNumber(OSC_ADDR.song.getSongLength),
       this.refreshCuePoints().catch(() => undefined),
+      this.queryNumber(OSC_ADDR.song.getClipTriggerQuantization),
       this.refreshLyricLines().catch(() => undefined),
+      this.refreshSectionClips().catch(() => undefined),
     ]);
   }
 
@@ -501,6 +529,12 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
       case OSC_ADDR.song.getSignatureDenominator:
         if (typeof first === 'number' && first > 0 && first !== this.transport.timeSig[1]) {
           this.transport.timeSig = [this.transport.timeSig[0], first];
+          this.emitTransport();
+        }
+        break;
+      case OSC_ADDR.song.getClipTriggerQuantization:
+        if (typeof first === 'number' && first !== this.transport.launchQuantization) {
+          this.transport.launchQuantization = first;
           this.emitTransport();
         }
         break;

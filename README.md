@@ -32,6 +32,8 @@ Setlist — **ohne die Live-Session anzufassen** und **ohne Internetverbindung**
   `--sheets-dir`) werden den Songs über den Titel zugeordnet (änderbar im
   Setlist-Editor) und folgen dem laufenden Song — iPad quer: Seiten
   nebeneinander, hoch: untereinander; Tonart, Ending und Notizen darüber,
+  der nächste Programmpunkt („Danach") erscheint zum Songende groß;
+  Song-Teile (`04.2_…`) ohne eigenes Sheet erben das ihres Blocks (`04.1_…`),
   nächster Song wird vorgeladen; Blättern per Wischen oder Pedal (Bild ↑/↓,
   Pfeil ↑/↓), Vorschau anderer Sheets, Vollbild, Hell/Dunkel
 - **Views pro Gerät**: Performance (Bühne), Setlist (MD), Lyrics-Teleprompter
@@ -44,7 +46,9 @@ Setlist — **ohne die Live-Session anzufassen** und **ohne Internetverbindung**
   Control / **Bitfocus Companion**), MIDI-Mapping mit **Learn-Modus**
   (Fußcontroller; Hardware optional)
 - **Import**: Plaintext und **CSV/BandHelper-Export** (Titel-Spalte wird
-  automatisch erkannt); **Multi-File-Projekte** (Live-Datei pro Song, direkt
+  automatisch erkannt; optionale Spalten `Tonart`, `Ending`, `Notizen`,
+  `Danach`, `Sheet` landen als Overrides am Setlist-Eintrag — so kommt ein
+  Gottesdienst-Ablauf in die Setlist); **Multi-File-Projekte** (Live-Datei pro Song, direkt
   aus der App öffnen)
 - **OSC-Out-Feed** an Floor-Displays/Licht/Video (herstellerneutral) +
   `oscOnEnter`-Befehle pro Song (z. B. Licht-Preset beim Songstart)
@@ -195,6 +199,17 @@ z. B. als systemd-Service mit `Restart=always` (Watchdog).
 | `SONG END` | beendet den laufenden Song (Lücke bis zum nächsten) |
 | `STOP` | beendet den Song, Playback hält dort an |
 | `Titel +STOP` | Playback hält am Songende an |
+
+**Sections-Spur (wie AbleSet):** Statt `>Section`-Locators gehen auch leere
+MIDI-Clips auf einer Spur namens `Sections` (oder mit `+SECTIONS` im
+Spurnamen); Clip-Name = Section-Name, Clip-Start = Beginn. Liegt ein
+Section-Locator an derselben Stelle, gewinnt der Locator.
+
+**Sprünge während der Wiedergabe** übergibt der Host an Live
+(`cue_point/jump`), wenn am Ziel ein Locator liegt und Lives globale
+Quantisierung auf **1 Bar** steht: Live springt dann selbst sample-genau an
+der Taktgrenze — auch bei Tempo-Maps und Taktartwechseln. Sonst (oder wenn
+Live nicht springt) setzt der Host die Position selbst, wie bisher.
 
 Details: [PROTOCOL.md](packages/shared/PROTOCOL.md)
 

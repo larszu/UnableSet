@@ -74,6 +74,11 @@ export interface Song {
   /** Hinweis zum Songende (z. B. „Big Ending", „runterfahren"). */
   ending?: string;
   /**
+   * Was nach dem Song im Ablauf kommt (z. B. „BEGRÜSSUNG – emotional begleiten,
+   * schon in G"). Wird zum Songende hin groß eingeblendet.
+   */
+  afterwards?: string;
+  /**
    * Zugeordnetes Sheet (Dateiname im Sheets-Ordner). Fehlt das Feld, wird
    * über den Titel automatisch zugeordnet; `''` heißt ausdrücklich „kein Sheet".
    */
@@ -124,6 +129,11 @@ export type ViewRole = 'md' | 'musician' | 'singer' | 'crew' | 'solo';
 export interface CuePoint {
   name: string;
   timeBeats: number;
+  /**
+   * Index in Lives eigener `cue_points`-Liste. Die Bridge sortiert nach Zeit,
+   * Live nicht zwingend — Sprünge (`cue_point/jump`) brauchen diesen Index.
+   */
+  index?: number;
 }
 
 export interface BridgeStatus {

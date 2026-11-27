@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { sectionAtBeat } from '@unableset/shared';
+import { afterwardsDue, sectionAtBeat } from '@unableset/shared';
 import {
   resolveEntry,
   selectActiveSetlist,
@@ -98,8 +98,32 @@ export function PerformanceView() {
               ) : null}
               {display?.description ?? ''}
             </p>
+            {display?.musicalKey || display?.ending ? (
+              <p className="mt-1 text-lg">
+                {display.musicalKey ? (
+                  <span className="mr-4 font-bold text-stage-accent">{display.musicalKey}</span>
+                ) : null}
+                {display.ending ? (
+                  <span>
+                    <span className="font-bold text-stage-warn">ENDING:</span> {display.ending}
+                  </span>
+                ) : null}
+              </p>
+            ) : null}
             {display?.notes ? (
               <p className="mt-1 whitespace-pre-line text-stage-warn">{display.notes}</p>
+            ) : null}
+            {display?.afterwards ? (
+              <p
+                data-testid="performance-afterwards"
+                className={
+                  afterwardsDue(display, transport.positionBeats)
+                    ? 'mt-3 rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold'
+                    : 'mt-1 text-stage-muted'
+                }
+              >
+                <span className="font-black text-stage-warn">DANACH:</span> {display.afterwards}
+              </p>
             ) : null}
           </div>
           <div className="text-right font-mono">

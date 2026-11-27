@@ -6,7 +6,7 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { matchSheet, oscMessagesToText, parseOscLines } from '@unableset/shared';
+import { autoSheetFile, oscMessagesToText, parseOscLines } from '@unableset/shared';
 import type { Setlist, SetlistEntry, Song } from '@unableset/shared';
 import {
   resolveEntry,
@@ -466,6 +466,19 @@ function EntryRow({
             </label>
             <SheetPicker song={song} onChange={(sheet) => patchOverrides({ sheet: sheet as string })} />
           </div>
+          <label className="block text-sm">
+            <span className="text-xs uppercase tracking-wider text-stage-muted">
+              Danach (nächster Programmpunkt)
+            </span>
+            <input
+              defaultValue={song.afterwards ?? ''}
+              placeholder="z. B. BEGRÜSSUNG – emotional begleiten, schon in G"
+              onBlur={(event) =>
+                patchOverrides({ afterwards: (event.target.value.trim() || undefined) as string })
+              }
+              className="mt-1 w-full rounded-lg border border-stage-border bg-stage-surface-2 p-2 text-base sm:text-sm"
+            />
+          </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm">
               <span className="text-xs uppercase tracking-wider text-stage-muted">
@@ -552,7 +565,8 @@ function SheetPicker({
   onChange: (sheet: string | undefined) => void;
 }) {
   const sheets = useAppStore((s) => s.sheets);
-  const auto = matchSheet(song.title, sheets);
+  const songs = useAppStore((s) => s.songs);
+  const auto = autoSheetFile(song, sheets, songs);
   const value = song.sheet === undefined ? '__auto' : song.sheet === '' ? '__none' : song.sheet;
   const missing = song.sheet && !sheets.some((sheet) => sheet.file === song.sheet);
 

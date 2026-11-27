@@ -83,6 +83,52 @@ describe('OscAbletonBridge (Integration, UDP localhost)', () => {
     });
   }
 
+  it('liest Lyrics- und Sections-Clips über die AbletonOSC-Clip-Adressen, Quantisierung und Locator-Index', async () => {
+    const simPort = await freeUdpPort();
+    const localPort = await freeUdpPort();
+    simulator = new AbletonOscSimulator({
+      port: simPort,
+      // absichtlich unsortiert: Lives Index muss erhalten bleiben
+      cuePoints: [['Song B', 32], ['Song A', 0]],
+      songLengthBeats: 64,
+      tracks: [{ name: 'Click', volume: 0.85, mute: false, solo: false }],
+      lyricTracks: [{ name: 'Lyrics', clips: [['Zeile eins', 0]] }],
+      sectionTracks: [{ name: 'Sections', clips: [['Chorus', 8], ['Intro', 0]] }],
+      launchQuantization: 4,
+    });
+    await simulator.open();
+    bridge = new OscAbletonBridge({
+      remoteAddress: '127.0.0.1',
+      remotePort: simPort,
+      localPort,
+      heartbeatMs: 200,
+      heartbeatTimeoutMs: 400,
+      requestTimeoutMs: 400,
+    });
+    const current = bridge;
+    const sectionsPromise = waitFor<CuePoint[]>((resolve) => current.on('sectionClips', resolve));
+    const lyricsPromise = waitFor<CuePoint[]>((resolve) => current.on('lyricLines', resolve));
+    const cuesPromise = waitFor<CuePoint[]>((resolve) => current.on('cuePoints', resolve));
+    await current.connect();
+
+    expect(await sectionsPromise).toEqual([
+      { name: 'Intro', timeBeats: 0 },
+      { name: 'Chorus', timeBeats: 8 },
+    ]);
+    expect((await lyricsPromise).map((line) => line.name)).toEqual(['Zeile eins']);
+    expect(await cuesPromise).toEqual([
+      { name: 'Song A', timeBeats: 0, index: 1 },
+      { name: 'Song B', timeBeats: 32, index: 0 },
+    ]);
+    await waitFor<void>((resolve) => {
+      const check = () => {
+        if (current.getTransport().launchQuantization === 4) resolve();
+      };
+      check();
+      current.on('transport', check);
+    });
+  });
+
   it('verbindet sich, liest Version, Tempo und Cue Points', async () => {
     const { bridge } = await setup();
 

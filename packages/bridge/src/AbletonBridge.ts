@@ -14,6 +14,11 @@ export interface BridgeTransport {
   positionBeats: number;
   bpm: number;
   timeSig: [number, number];
+  /**
+   * Globale Quantisierung in Live (`clip_trigger_quantization`, 4 = 1 Takt).
+   * Fehlt, solange sie nicht gelesen wurde.
+   */
+  launchQuantization?: number;
 }
 
 export interface AbletonBridgeEvents {
@@ -25,6 +30,8 @@ export interface AbletonBridgeEvents {
   cuePoints: [CuePoint[]];
   /** Lyric-Zeilen (Clips auf „Lyrics…"-Tracks) wurden (neu) gelesen. */
   lyricLines: [CuePoint[]];
+  /** Section-Clips (Clips auf der Spur „Sections" bzw. `+SECTIONS`) wurden (neu) gelesen. */
+  sectionClips: [CuePoint[]];
   /** Arrangement-Länge in Beats wurde gelesen. */
   songLength: [number];
   /** Track-Liste (Mixer) wurde (neu) gelesen. */
@@ -51,11 +58,20 @@ export interface AbletonBridge extends EventEmitter<AbletonBridgeEvents> {
    * „Lyrics" beginnt (Clip-Name = Zeile, Clip-Start = Timing).
    */
   refreshLyricLines(): Promise<CuePoint[]>;
+  /**
+   * Sections aus Arrangement-Clips der Spur „Sections" (oder einer Spur mit
+   * `+SECTIONS` im Namen) lesen — wie AbleSets Sections-Track.
+   */
+  refreshSectionClips(): Promise<CuePoint[]>;
 
   play(): void;
   stop(): void;
   continuePlayback(): void;
-  /** Springt auf einen Cue Point (Index in der zuletzt gelesenen Liste). */
+  /**
+   * Springt auf einen Cue Point (`CuePoint.index`, also Lives eigener Index).
+   * Läuft Live, wartet Live selbst bis zur nächsten Quantisierungsgrenze
+   * (`launchQuantization`) — sample-genau, unabhängig von OSC-Latenz.
+   */
   jumpToCuePoint(index: number): void;
   /** Setzt die Song-Position (Beats) — Basis aller Setlist-Jumps. */
   setSongPosition(beats: number): void;

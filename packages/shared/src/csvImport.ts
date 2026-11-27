@@ -5,7 +5,25 @@
  * die Ableton-Songs gematcht.
  */
 
-const TITLE_HEADERS = ['title', 'song title', 'name', 'song', 'titel', 'songname'];
+import type { SetlistEntry, Song } from './types.js';
+
+const TITLE_HEADERS = ['title', 'song title', 'name', 'song', 'titel', 'songname', 'locator'];
+
+/** Optionale Ablauf-Spalten → Song-Felder (Setlist-Overrides). `Sheet` = Dateiname im Sheets-Ordner. */
+const FIELD_HEADERS: Record<keyof CsvSongFields, string[]> = {
+  musicalKey: ['tonart', 'key', 'musical key'],
+  ending: ['ending', 'ende'],
+  notes: ['notizen', 'notes', 'arrangement', 'hinweis', 'hinweise'],
+  afterwards: ['danach', 'afterwards', 'programm danach'],
+  sheet: ['sheet', 'pdf'],
+};
+
+export type CsvSongFields = Partial<Pick<Song, 'musicalKey' | 'ending' | 'notes' | 'afterwards' | 'sheet'>>;
+
+export interface CsvSetlistRow {
+  title: string;
+  fields: CsvSongFields;
+}
 
 /** Eine CSV-Zeile in Felder zerlegen (Anführungszeichen + "" -Escapes). */
 export function parseCsvLine(line: string): string[] {
@@ -60,4 +78,59 @@ export function parseSongTitlesFromCsv(csv: string): string[] {
     if (title) titles.push(title);
   }
   return titles;
+}
+
+/**
+ * CSV mit Header → Zeilen mit Titel und optionalen Ablauf-Feldern (Tonart,
+ * Ending, Notizen, Danach). Ohne erkennbaren Header nur Titel aus Spalte 1.
+ */
+export function parseSetlistRowsFromCsv(csv: string): CsvSetlistRow[] {
+  const lines = csv.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  if (lines.length === 0) return [];
+  const header = parseCsvLine(lines[0]).map((field) => field.toLowerCase());
+  const titleColumn = header.findIndex((field) => TITLE_HEADERS.includes(field));
+  if (titleColumn < 0) {
+    return parseSongTitlesFromCsv(csv).map((title) => ({ title, fields: {} }));
+  }
+  const columns = Object.entries(FIELD_HEADERS)
+    .map(([field, names]) => [field, header.findIndex((name) => names.includes(name))] as const)
+    .filter(([, index]) => index >= 0);
+
+  const rows: CsvSetlistRow[] = [];
+  for (const line of lines.slice(1)) {
+    const cells = parseCsvLine(line);
+    const title = cells[titleColumn];
+    if (!title) continue;
+    const fields: CsvSongFields = {};
+    for (const [field, index] of columns) {
+      const value = cells[index]?.trim();
+      if (value) fields[field as keyof CsvSongFields] = value;
+    }
+    rows.push({ title, fields });
+  }
+  return rows;
+}
+
+/**
+ * CSV → Setlist-Einträge. Titel werden wie beim Plaintext-Import gematcht
+ * (case-insensitiv); Ablauf-Spalten landen als Overrides am Eintrag.
+ */
+export function setlistFromCsv(
+  csv: string,
+  songs: Song[],
+): { entries: SetlistEntry[]; unmatched: string[] } {
+  const byTitle = new Map(songs.map((song) => [song.title.trim().toLowerCase(), song]));
+  const entries: SetlistEntry[] = [];
+  const unmatched: string[] = [];
+  for (const row of parseSetlistRowsFromCsv(csv)) {
+    const song = byTitle.get(row.title.trim().toLowerCase());
+    if (!song) {
+      unmatched.push(row.title);
+      continue;
+    }
+    const entry: SetlistEntry = { entryId: `imp-${entries.length}-${song.id}`, songId: song.id };
+    if (Object.keys(row.fields).length > 0) entry.overrides = { ...row.fields };
+    entries.push(entry);
+  }
+  return { entries, unmatched };
 }

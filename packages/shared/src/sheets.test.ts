@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { compactName, matchSheet, sheetForSong, sheetTitleParts, sheetUrl } from './sheets.js';
+import {
+  autoSheetFile,
+  compactName,
+  matchSheet,
+  sheetForSong,
+  sheetTitleParts,
+  sheetUrl,
+  songBlockNumber,
+} from './sheets.js';
 import type { SheetFile, Song } from './types.js';
 
 const files = [
@@ -88,5 +96,41 @@ describe('sheetForSong', () => {
   });
   it('baut eine kodierte URL mit Cache-Buster', () => {
     expect(sheetUrl(sheets[0])).toBe('/api/sheets/DerK%C3%B6nigistGeboren.pdf?v=1700000000000');
+  });
+});
+
+describe('Song-Teile und Tonart im Dateinamen', () => {
+  const withTuer = [...files, 'Macht hoch die Tür H-Dur.pdf'].map((file) => ({ file, size: 1, mtimeMs: 1 }));
+  const part = (id: string, title: string) => ({ id, title });
+  const songs = [
+    part('a', '04.1_Im Stall'),
+    part('b', '04.2_Würdig'),
+    part('c', '05.1_Wie schön du bist'),
+    part('d', '05.2_Dein Thron (Bridge)'),
+    part('e', '06.2_Aufruf + Gebet'),
+    part('f', '06.1_Macht hoch die Tür 1'),
+  ];
+
+  it('liest die Block-Nummer', () => {
+    expect(songBlockNumber('04.2_Würdig')).toBe(4);
+    expect(songBlockNumber('05.3._Wie schön du bist (Bridge)')).toBe(5);
+    expect(songBlockNumber('07_Macht hoch die Tür 2')).toBe(7);
+    expect(songBlockNumber('01.2 Hört die Engel')).toBe(1);
+    expect(songBlockNumber('Ohne Nummer')).toBeUndefined();
+  });
+
+  it('„H-Dur" im Dateinamen gilt als Tonart', () => {
+    expect(sheetTitleParts('Macht hoch die Tür H-Dur.pdf')).toEqual(['machthochdietur']);
+    expect(matchSheet('07_Macht hoch die Tür 2', withTuer)).toBe('Macht hoch die Tür H-Dur.pdf');
+  });
+
+  it('ein Teil ohne eigenes Sheet erbt das seines Blocks', () => {
+    expect(autoSheetFile(songs[1], withTuer, songs)).toBe('ImStall_Sheet_D.pdf');
+    expect(autoSheetFile(songs[3], withTuer, songs)).toBe('WieSchönDuBist_C_Sheet.pdf');
+    expect(autoSheetFile(songs[4], withTuer, songs)).toBe('Macht hoch die Tür H-Dur.pdf');
+  });
+
+  it('ohne Song-Liste bleibt es bei der Titel-Zuordnung', () => {
+    expect(autoSheetFile(songs[1], withTuer)).toBeUndefined();
   });
 });

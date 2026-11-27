@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { sheetForSong, sheetUrl, type SetlistEntry, type Song } from '@unableset/shared';
+import { afterwardsDue, sheetForSong, sheetUrl, type SetlistEntry, type Song } from '@unableset/shared';
 import {
   resolveEntry,
   selectActiveSetlist,
@@ -63,7 +63,9 @@ export function SheetsView() {
   const song: Song | undefined = shownEntry
     ? resolveEntry(state, shownEntry)
     : selectSongById(state, state.transport.currentSongId);
-  const sheet = song ? sheetForSong(song, state.sheets) : undefined;
+  const sheet = song ? sheetForSong(song, state.sheets, state.songs) : undefined;
+  const afterwardsNow =
+    following && song?.afterwards ? afterwardsDue(song, state.transport.positionBeats) : false;
 
   const followIndex = followEntry ? entries.indexOf(followEntry) : -1;
   const nextEntry = followIndex >= 0 ? entries[followIndex + 1] : undefined;
@@ -78,7 +80,7 @@ export function SheetsView() {
   useEffect(() => {
     for (const entry of [nextEntry, queuedEntry]) {
       const candidate = entry ? resolveEntry(state, entry) : undefined;
-      const file = candidate ? sheetForSong(candidate, state.sheets) : undefined;
+      const file = candidate ? sheetForSong(candidate, state.sheets, state.songs) : undefined;
       if (file) prefetchSheet(sheetUrl(file));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -164,11 +166,16 @@ export function SheetsView() {
           />
         </div>
 
-        {song?.ending || song?.notes ? (
+        {song?.ending || song?.notes || (song?.afterwards && !afterwardsNow) ? (
           <div className="flex w-full flex-wrap gap-x-4 gap-y-1 text-sm">
             {song.ending ? (
               <span>
                 <span className="font-bold text-stage-warn">ENDING:</span> {song.ending}
+              </span>
+            ) : null}
+            {song.afterwards && !afterwardsNow ? (
+              <span>
+                <span className="font-bold text-stage-accent">DANACH:</span> {song.afterwards}
               </span>
             ) : null}
             {song.notes ? (
@@ -179,6 +186,15 @@ export function SheetsView() {
           </div>
         ) : null}
       </header>
+
+      {afterwardsNow && song?.afterwards ? (
+        <div
+          data-testid="sheets-afterwards"
+          className="rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-lg font-semibold"
+        >
+          <span className="font-black text-stage-warn">DANACH:</span> {song.afterwards}
+        </div>
+      ) : null}
 
       <div className="min-h-0 flex-1">
         {sheet ? (

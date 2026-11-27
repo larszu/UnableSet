@@ -21,8 +21,8 @@ export function compactName(value: string): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
-/** Tonart-Kürzel wie `A`, `Bb`, `F#m`, `Cis`, `Es`, `Am`. */
-const KEY_TOKEN = /^[a-h](b|#|is|es|s)?(m|moll|dur)?$/i;
+/** Tonart-Kürzel wie `A`, `Bb`, `F#m`, `Cis`, `Es`, `Am`, `H-Dur`, `a-Moll`. */
+const KEY_TOKEN = /^[a-h](b|#|is|es|s)?(m|-?moll|-?dur)?$/i;
 const NOISE_TOKENS = new Set(['sheet', 'sheets', 'chart', 'charts', 'leadsheet', 'final', 'v1', 'v2', 'v3']);
 
 /**
@@ -81,12 +81,47 @@ export function matchSheet(title: string, sheets: readonly SheetFile[]): string 
  * keins), sonst automatisch über den Titel. Eine Zuordnung auf eine Datei,
  * die es nicht mehr gibt, zählt als keine.
  */
-export function sheetForSong(song: Song, sheets: readonly SheetFile[]): SheetFile | undefined {
+export function sheetForSong(
+  song: Song,
+  sheets: readonly SheetFile[],
+  songs: readonly Song[] = [],
+): SheetFile | undefined {
   if (song.sheet !== undefined) {
     return song.sheet === '' ? undefined : sheets.find((sheet) => sheet.file === song.sheet);
   }
-  const file = matchSheet(song.title, sheets);
+  const file = autoSheetFile(song, sheets, songs);
   return file ? sheets.find((sheet) => sheet.file === file) : undefined;
+}
+
+/**
+ * Block-Nummer eines nummerierten Titels: `04.2_Würdig` → `4`,
+ * `05.3. Wie schön du bist` → `5`, `07_Macht hoch die Tür 2` → `7`.
+ */
+export function songBlockNumber(title: string): number | undefined {
+  const match = /^\s*(\d+)(?:\.\d+)*\.?(?=[\s_.-]|$)/.exec(title);
+  return match ? Number.parseInt(match[1], 10) : undefined;
+}
+
+/**
+ * Automatische Zuordnung: zuerst über den eigenen Titel; findet sich nichts,
+ * erbt ein Song-Teil (`04.2_Würdig`) das Sheet eines anderen Teils desselben
+ * Blocks (`04.1_Im Stall`) — Medley-Teile stehen meist im selben Chart.
+ */
+export function autoSheetFile(
+  song: Pick<Song, 'id' | 'title'>,
+  sheets: readonly SheetFile[],
+  songs: readonly Pick<Song, 'id' | 'title'>[] = [],
+): string | undefined {
+  const own = matchSheet(song.title, sheets);
+  if (own) return own;
+  const block = songBlockNumber(song.title);
+  if (block === undefined) return undefined;
+  for (const other of songs) {
+    if (other.id === song.id || songBlockNumber(other.title) !== block) continue;
+    const inherited = matchSheet(other.title, sheets);
+    if (inherited) return inherited;
+  }
+  return undefined;
 }
 
 /** URL, unter der der Host ein Sheet ausliefert (mit Cache-Buster). */

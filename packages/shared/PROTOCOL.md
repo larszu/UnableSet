@@ -121,14 +121,23 @@ quelloffenen MIDI-Remote-Script für Live 11/12. Installation siehe README.
 | `/live/song/get/num_tracks` | → / ← | Track-Anzahl |
 | `/live/song/start_listen/<prop>` / `stop_listen` | → | Change-Listener (`tempo`, `is_playing`, Taktart) |
 | `/live/song/stop_playing` / `continue_playing` | → | Transport (Play sendet `continue_playing`: `start_playing` würde an Lives Einfügemarke starten, nicht am Playhead) |
-| `/live/song/cue_point/jump` | → | Sprung auf Cue Point |
+| `/live/song/cue_point/jump` | → | Sprung auf Cue Point (Lives Index aus `cue_points`, nicht die nach Zeit sortierte Position); bei laufendem Transport quantisiert Live selbst |
+| `/live/song/get/clip_trigger_quantization` | → / ← | Globale Quantisierung (4 = 1 Bar), auch per Listener |
+| `/live/song/get/track_names` | → / ← | Spurnamen (Lyrics- und Sections-Spuren finden) |
+| `/live/track/get/arrangement_clips/name` · `/start_time` | → / ← | Arrangement-Clips einer Spur, Antwort `track_id, [wert, …]` |
 | `/live/song/set/loop` / `loop_start` / `loop_length` | → | Loop-Bracket (Section-Loops) |
 | `/live/track/get|set/name·volume·mute·solo` | → / ← | Mixer (Argument: Track-Index) |
 
-**Beat-genaue Quantisierung** ist mit Weg A eine Host-Rechnung aus Tempo +
-Position (`packages/shared/src/jump.ts`, unit-getestet); sample-genaue Jumps
-liefert später die optionale Max-for-Live-Bridge (Weg B) hinter demselben
-`AbletonBridge`-Interface.
+**Quantisierung:** Liegt am Sprungziel ein Locator und steht Lives globale
+Quantisierung auf 1 Bar, schickt der Host `cue_point/jump` im letzten Takt vor
+der Grenze (Modus *quantized*: sofort) und Live springt selbst sample-genau an
+der Taktgrenze. Das gilt auch für Autoplay über eine `SONG END`-Lücke. Bleibt
+der Sprung aus, setzt der Host die Position ½ Beat nach der Grenze selbst.
+Ohne Locator am Ziel (z. B. Section aus der Sections-Spur) oder bei anderer
+Quantisierung bleibt es bei der Host-Rechnung aus Tempo + Position
+(`packages/shared/src/jump.ts`), die bis ~100 ms Polling-Verzug hat. Ein an
+Live übergebener Sprung lässt sich nicht mehr zurücknehmen (nur Stop
+verwirft ihn).
 
 ---
 
@@ -254,6 +263,10 @@ Der Parser (`packages/bridge/src/locatorParser.ts`) versteht:
 | `+STOP` (Token im Songnamen) | Playback soll am Songende anhalten |
 | `+LOOP:4` (Token an einer Section) | Section als loop-bar markieren (Anzahl optional) |
 | `+KEY` / `+KEY:VALUE` | generische Flags — geparst, weitere Auswertung folgt |
+
+**Sections-Spur:** Clips auf einer Spur namens `Sections` (oder mit
+`+SECTIONS` im Namen) zählen wie `>Section`-Locators (Clip-Name = Section,
+`*…` ignoriert); bei gleicher Position gewinnt der Locator.
 
 Groß-/Kleinschreibung ist bei Markern und Flags egal. Ein Song endet am
 nächsten Song-/Marker-Locator (Sections zählen nicht), der letzte Song an der

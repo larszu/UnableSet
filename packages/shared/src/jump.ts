@@ -84,3 +84,19 @@ export function jumpTargetBeats(
   // Pre-Roll nie vor den Songanfang (bei Section-Sprüngen innerhalb des Songs)
   return Math.max(song.startBeat, target - preRollBars * perBar);
 }
+
+/** Mindestens so viele Beats vor Songende gilt der „Danach"-Hinweis als fällig. */
+const AFTERWARDS_MIN_BEATS = 32;
+
+/**
+ * Soll der „Danach"-Hinweis jetzt groß erscheinen? Ab der letzten Section des
+ * Songs, aber mindestens die letzten 32 Beats (ein kurzes „Big Ending" allein
+ * wäre zu knapp), bis zum Songende.
+ */
+export function afterwardsDue(song: Song, positionBeats: number): boolean {
+  const end = song.startBeat + song.lengthBeats;
+  if (positionBeats < song.startBeat || positionBeats >= end) return false;
+  const last = song.sections[song.sections.length - 1];
+  const from = Math.min(last ? last.startBeat : end, end - AFTERWARDS_MIN_BEATS);
+  return positionBeats >= from;
+}

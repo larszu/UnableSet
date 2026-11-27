@@ -34,6 +34,10 @@ export interface AbletonOscSimulatorOptions {
   songLengthBeats?: number;
   tracks?: SimulatorTrack[];
   lyricTracks?: SimulatorLyricTrack[];
+  /** Spuren mit Section-Clips (Name „Sections" oder `+SECTIONS`). */
+  sectionTracks?: SimulatorLyricTrack[];
+  /** Lives globale Quantisierung (`clip_trigger_quantization`), Default 4 = 1 Takt. */
+  launchQuantization?: number;
   liveVersion?: [number, number];
 }
 
@@ -56,6 +60,10 @@ export class AbletonOscSimulator {
   songLengthBeats: number;
   tracks: SimulatorTrack[];
   lyricTracks: SimulatorLyricTrack[];
+  sectionTracks: SimulatorLyricTrack[];
+  launchQuantization: number;
+  /** Gequeueter Locator-Sprung, den „Live" an der nächsten Taktgrenze ausführt. */
+  pendingCueJump: { target: number; atBeat: number } | null = null;
 
   isPlaying = false;
   positionBeats = 0;
@@ -80,6 +88,8 @@ export class AbletonOscSimulator {
       songLengthBeats: options.songLengthBeats ?? 256,
       tracks: options.tracks ?? [],
       lyricTracks: options.lyricTracks ?? [],
+      sectionTracks: options.sectionTracks ?? [],
+      launchQuantization: options.launchQuantization ?? 4,
       liveVersion: options.liveVersion ?? [12, 1],
     };
     this.tempo = this.opts.tempo;
@@ -91,6 +101,12 @@ export class AbletonOscSimulator {
       ...track,
       clips: track.clips.map(([name, start]) => [name, start] as [string, number]),
     }));
+
+    this.sectionTracks = this.opts.sectionTracks.map((track) => ({
+      ...track,
+      clips: track.clips.map(([name, start]) => [name, start] as [string, number]),
+    }));
+    this.launchQuantization = this.opts.launchQuantization;
 
     this.port = new osc.UDPPort({
       localAddress: '127.0.0.1',
@@ -127,7 +143,13 @@ export class AbletonOscSimulator {
     this.lastTickAt = now;
     if (!this.isPlaying) return;
 
+    const before = this.positionBeats;
     this.positionBeats += (elapsedSec * this.tempo) / 60;
+    if (this.pendingCueJump && this.positionBeats >= this.pendingCueJump.atBeat && before < this.pendingCueJump.atBeat) {
+      // Überschuss hinter der Taktgrenze mitnehmen, damit die Zeit stimmt
+      this.positionBeats = this.pendingCueJump.target + (this.positionBeats - this.pendingCueJump.atBeat);
+      this.pendingCueJump = null;
+    }
     if (this.loop.enabled && this.positionBeats >= this.loop.start + this.loop.length) {
       this.positionBeats -= this.loop.length;
     }
@@ -137,7 +159,19 @@ export class AbletonOscSimulator {
     }
   }
 
+  private nextBarAfter(beats: number): number {
+    const perBar = (this.timeSig[0] * 4) / this.timeSig[1];
+    return (Math.floor(beats / perBar + 1e-9) + 1) * perBar;
+  }
+
+  /** Clip-Spur zu einem Track-Index (Lyrics- und Sections-Spuren folgen auf die Mixer-Tracks). */
+  private clipTrackAt(index: number): SimulatorLyricTrack | undefined {
+    const clipTracks = [...this.lyricTracks, ...this.sectionTracks];
+    return clipTracks[index - this.tracks.length];
+  }
+
   private setPlaying(isPlaying: boolean): void {
+    if (!isPlaying) this.pendingCueJump = null;
     if (this.isPlaying === isPlaying) return;
     this.isPlaying = isPlaying;
     this.pushToListeners('is_playing', [I(isPlaying ? 1 : 0)]);
@@ -211,20 +245,26 @@ export class AbletonOscSimulator {
         reply(msg.address, [
           ...this.tracks.map((track) => S(track.name)),
           ...this.lyricTracks.map((track) => S(track.name)),
+          ...this.sectionTracks.map((track) => S(track.name)),
         ]);
         break;
-      case OSC_ADDR.track.getArrangementClips: {
+      case OSC_ADDR.track.getArrangementClipNames:
+      case OSC_ADDR.track.getArrangementClipStarts:
+      case OSC_ADDR.track.getArrangementClipLengths: {
+        // Wie AbletonOSC: eine Adresse pro Eigenschaft, Antwort `track_id, [wert, …]`
         const index = arg(0);
         if (typeof index !== 'number') break;
-        const lyricTrack = this.lyricTracks[index - this.tracks.length];
-        if (lyricTrack) {
-          reply(msg.address, [
-            I(index),
-            ...lyricTrack.clips.flatMap(([name, start]) => [S(name), F(start), F(4)]),
-          ]);
-        }
+        const clips = this.clipTrackAt(index)?.clips ?? [];
+        const values = clips.map(([name, start]) => {
+          if (msg.address === OSC_ADDR.track.getArrangementClipNames) return S(name);
+          return F(msg.address === OSC_ADDR.track.getArrangementClipStarts ? start : 4);
+        });
+        reply(msg.address, [I(index), ...values]);
         break;
       }
+      case OSC_ADDR.song.getClipTriggerQuantization:
+        reply(msg.address, [I(this.launchQuantization)]);
+        break;
       case OSC_ADDR.song.getCuePoints:
         reply(
           msg.address,
@@ -249,7 +289,13 @@ export class AbletonOscSimulator {
           typeof target === 'number'
             ? this.cuePoints[target]
             : this.cuePoints.find(([name]) => name === target);
-        if (cue) this.positionBeats = cue[1];
+        if (!cue) break;
+        if (this.isPlaying && this.launchQuantization === 4) {
+          // Wie Live: bei laufendem Transport erst an der nächsten Taktgrenze
+          this.pendingCueJump = { target: cue[1], atBeat: this.nextBarAfter(this.positionBeats) };
+        } else {
+          this.positionBeats = cue[1];
+        }
         break;
       }
       case OSC_ADDR.song.setCurrentSongTime: {

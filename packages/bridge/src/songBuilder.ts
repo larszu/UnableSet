@@ -34,9 +34,15 @@ interface ParsedCue {
   parsed: ParsedLocator;
 }
 
+/**
+ * @param sectionClips Clips der Sections-Spur (AbleSet-Schema). Sie zählen
+ *   wie `>Section`-Locators; liegt an derselben Stelle ein Section-Locator,
+ *   gewinnt der Locator.
+ */
 export function buildSongsFromCuePoints(
   cuePoints: CuePoint[],
   songLengthBeats?: number,
+  sectionClips: CuePoint[] = [],
 ): Song[] {
   const sorted: ParsedCue[] = [...cuePoints]
     .sort((a, b) => a.timeBeats - b.timeBeats)
@@ -86,8 +92,26 @@ export function buildSongsFromCuePoints(
     songs.push(song);
   }
 
-  attachSections(songs, sorted);
+  attachSections(songs, mergeSectionClips(sorted, sectionClips));
   return songs;
+}
+
+/** Section-Clips als Section-Cues einreihen (Locator gewinnt bei gleicher Position). */
+function mergeSectionClips(sorted: ParsedCue[], sectionClips: CuePoint[]): ParsedCue[] {
+  if (sectionClips.length === 0) return sorted;
+  const locatorSectionBeats = sorted
+    .filter(({ parsed }) => parsed.kind === 'section')
+    .map(({ cue }) => cue.timeBeats);
+  const clipCues: ParsedCue[] = [];
+  for (const clip of sectionClips) {
+    if (locatorSectionBeats.some((beat) => Math.abs(beat - clip.timeBeats) < 1e-6)) continue;
+    const parsed = parseLocatorName(clip.name);
+    // „*…" bleibt ignoriert; SONG END/STOP als Clip-Name ergibt keine Section
+    if (parsed.kind === 'ignored' || parsed.kind === 'songEnd' || parsed.kind === 'stop') continue;
+    if (parsed.title === '') continue;
+    clipCues.push({ cue: clip, parsed: { ...parsed, kind: 'section' } });
+  }
+  return [...sorted, ...clipCues].sort((a, b) => a.cue.timeBeats - b.cue.timeBeats);
 }
 
 /** Ordnet ">Section"-Locators den umschließenden Songs zu und berechnet Längen. */

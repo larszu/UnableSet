@@ -12,7 +12,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import {
   WS_PATH,
   parseClientMessage,
-  parseSongTitlesFromCsv,
+  setlistFromCsv,
   serializeMessage,
   setlistFromText,
   setlistToText,
@@ -94,6 +94,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
   let songLengthBeats: number | undefined;
   let lastCuePoints: CuePoint[] = [];
   let lastLyricLines: CuePoint[] = [];
+  let lastSectionClips: CuePoint[] = [];
 
   /** Lyric-Zeilen (aus MIDI-Clips) den Songs zeitlich zuordnen. */
   const attachTimedLyrics = (songs: Song[]): Song[] => {
@@ -108,7 +109,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
   };
 
   const rebuildSongs = () => {
-    const songs = attachTimedLyrics(buildSongsFromCuePoints(lastCuePoints, songLengthBeats));
+    const songs = attachTimedLyrics(buildSongsFromCuePoints(lastCuePoints, songLengthBeats, lastSectionClips));
     // Engine zuerst — store.setSongs broadcastet sofort und der OSC-Out-Feed
     // löst Songs über engine.resolvedSong auf
     engine.setSongs(songs);
@@ -136,6 +137,10 @@ export function createHostApp(options: HostAppOptions): HostApp {
   });
   bridge.on('lyricLines', (lines) => {
     lastLyricLines = lines;
+    if (lastCuePoints.length > 0) rebuildSongs();
+  });
+  bridge.on('sectionClips', (clips) => {
+    lastSectionClips = clips;
     if (lastCuePoints.length > 0) rebuildSongs();
   });
   bridge.on('songLength', (length) => {
@@ -381,6 +386,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
           log(`Cue-Point-Refresh fehlgeschlagen: ${error.message}`);
         });
         bridge.refreshLyricLines().catch(() => undefined);
+        bridge.refreshSectionClips().catch(() => undefined);
         break;
       case 'refreshLyrics':
         bridge.refreshLyricLines().catch((error: Error) => {
@@ -520,11 +526,10 @@ export function createHostApp(options: HostAppOptions): HostApp {
         break;
       case 'setlistImportText':
       case 'setlistImportCsv': {
-        const text =
+        const result =
           message.type === 'setlistImportCsv'
-            ? parseSongTitlesFromCsv(message.csv).join('\n')
-            : message.text;
-        const result = setlistFromText(text, store.getSongs());
+            ? setlistFromCsv(message.csv, store.getSongs())
+            : setlistFromText(message.text, store.getSongs());
         if (result.unmatched.length > 0) {
           log(`Import: ${result.unmatched.length} Zeile(n) ohne Song-Match ignoriert`);
         }

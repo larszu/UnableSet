@@ -48,6 +48,14 @@ export class FakeBridge extends EventEmitter<AbletonBridgeEvents> implements Abl
     return this.lyricLines;
   }
 
+  sectionClips: CuePoint[] = [];
+
+  async refreshSectionClips(): Promise<CuePoint[]> {
+    this.actions.push('refreshSectionClips');
+    this.emit('sectionClips', this.sectionClips);
+    return this.sectionClips;
+  }
+
   play(): void {
     this.actions.push('play');
     this.transport.isPlaying = true;
