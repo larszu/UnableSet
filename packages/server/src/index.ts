@@ -7,6 +7,7 @@
  *                    [--osc-port 11000] [--osc-listen-port 11001]
  *                    [--osc-remote-port 9000] [--data-dir ./unableset-data]
  *                    [--sheets-dir <data-dir>/sheets]
+ *                    [--no-install-remote-script]
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -17,6 +18,7 @@ import { parseConfig } from './config.js';
 import { createHostApp } from './hostApp.js';
 import { OscRemote } from './oscRemote.js';
 import { startMdns } from './mdns.js';
+import { ensureRemoteScript } from './remoteScript.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -48,6 +50,12 @@ const config = parseConfig(process.argv.slice(2));
 const log = (message: string) => {
   console.log(`[${new Date().toISOString()}] ${message}`);
 };
+
+// Like AbleSet: bring our own Remote Script along instead of a manual install
+if (config.installRemoteScript) {
+  const result = ensureRemoteScript({ oscHost: config.oscHost });
+  if (result.status !== 'unsupported-platform') log(result.message);
+}
 
 const primaryBridge = new OscAbletonBridge({
   remoteAddress: config.oscHost,

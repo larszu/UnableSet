@@ -41,6 +41,10 @@
       {
         "from": "../../packages/client/dist",
         "to": "client/dist"
+      },
+      {
+        "from": "../../packages/server/remote-script",
+        "to": "remote-script"
       }
     ],
     "mac": {

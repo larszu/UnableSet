@@ -108,15 +108,19 @@ Ansichten mit automatischem Reconnect + vollem State-Snapshot.
 
 ## Installation & Start
 
-Voraussetzungen: **Node ≥ 20**, **pnpm ≥ 9**, Ableton **Live 11/12** mit
-installiertem [AbletonOSC](https://github.com/ideoforms/AbletonOSC)-Remote-Script.
+Voraussetzungen: **Node ≥ 20**, **pnpm ≥ 9**, Ableton **Live 11/12**.
 
-**1. AbletonOSC installieren** (einmalig):
-[Release herunterladen](https://github.com/ideoforms/AbletonOSC), Ordner
-`AbletonOSC` in die Remote-Scripts-Ablage kopieren (macOS:
+**1. AbletonOSC** bringt UnableSet mit
+(`packages/server/remote-script/AbletonOSC`, Upstream-Commit in
+`UNABLESET_VERSION`). Läuft Live auf demselben Rechner, kopiert der Host es
+beim Start selbst in die Remote-Scripts-Ablage (macOS:
 `~/Music/Ableton/User Library/Remote Scripts/`, Windows:
-`%USERPROFILE%\Documents\Ableton\User Library\Remote Scripts\`), dann in Live
-unter *Settings → Link/Tempo/MIDI → Control Surface* „AbletonOSC" wählen.
+`%USERPROFILE%\Documents\Ableton\User Library\Remote Scripts\`) und
+aktualisiert später nur die eigene Kopie, nie eine selbst installierte.
+Einmalig von Hand: Live neu starten und unter
+*Settings → Link/Tempo/MIDI → Control Surface* „AbletonOSC" wählen.
+Abschalten mit `--no-install-remote-script`. Live auf einem anderen Rechner:
+den Ordner dort selbst hinkopieren.
 
 **2. UnableSet bauen & starten:**
 
@@ -184,6 +188,7 @@ pnpm screenshots        # README-Screenshots headless neu erzeugen
 | `--osc-out` | – | Ziele für den Status-Feed, z. B. `192.168.1.30:8000` |
 | `--no-mdns` | – | mDNS-Advertising abschalten |
 | `--ableset-port` | `39051` | AbleSet-Companion-Kompatibilität (0 = aus) |
+| `--no-install-remote-script` | – | mitgeliefertes AbletonOSC nicht in Lives User Library kopieren |
 
 Der Host läuft headless auf macOS, Windows und Raspberry Pi 5 (arm64) —
 z. B. als systemd-Service mit `Restart=always` (Watchdog).
@@ -312,5 +317,6 @@ Details und offene Architektur-Entscheidungen:
 
 Eigenständige Implementierung ohne Code, Assets oder Branding von
 Drittprodukten; Funktionsideen sind frei. `UnableSet` ist ein
-Platzhalter-Name. AbletonOSC (MIT) wird als externes Remote-Script
-angesprochen, nicht eingebettet.
+Platzhalter-Name. AbletonOSC (MIT, © Daniel John Jones and
+contributors) liegt unverändert mit Lizenz unter
+`packages/server/remote-script/AbletonOSC` bei.

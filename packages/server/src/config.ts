@@ -24,6 +24,8 @@ export interface HostConfig {
   mdns: boolean;
   /** UDP-Port der AbleSet-Companion-Kompatibilität (0 = aus). */
   ablesetPort: number;
+  /** Copy the bundled AbletonOSC into Live's User Library if missing. */
+  installRemoteScript: boolean;
 }
 
 export const DEFAULT_HTTP_PORT = 4400;
@@ -43,6 +45,7 @@ export function parseConfig(argv: string[]): HostConfig {
       'osc-out': { type: 'string' },
       'no-mdns': { type: 'boolean' },
       'ableset-port': { type: 'string' },
+      'no-install-remote-script': { type: 'boolean' },
     },
     strict: false,
   });
@@ -64,5 +67,6 @@ export function parseConfig(argv: string[]): HostConfig {
     oscOutTargets: parseHostPortList(typeof values['osc-out'] === 'string' ? values['osc-out'] : ''),
     mdns: values['no-mdns'] !== true,
     ablesetPort: toPort(values['ableset-port'], 39051),
+    installRemoteScript: values['no-install-remote-script'] !== true,
   };
 }

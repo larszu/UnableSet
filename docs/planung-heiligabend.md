@@ -61,7 +61,20 @@ Heiligabend bleiben vier Wochen. **Auf ein M4L-Device wechseln wir nur, wenn
 der Test zeigt, dass die Jumps nicht sauber auf dem Takt landen.**
 Vorher prüfen: Nutzt die Bridge für Jumps Lives eigene Quantisierung
 (`jump_to_cue` respektiert die globale Quantisierung)? Wenn ja, ist das
-Timing-Argument für M4L weitgehend weg.
+Timing-Argument für M4L weitgehend weg. → Geklärt: Ja, die Jumps gehen jetzt
+über `cue_point.jump()` und damit über Lives Quantisierung.
+
+Nachfrage Patrick (27.11.2026): „Wieso nicht gleich ein M4L-Device, dann muss
+ich nichts installieren?“ Das ist ein echter Vorteil: Ein eingefrorenes Device
+reist im Set mit, auch auf einen anderen Rechner. Eine mögliche Variante wäre
+ein M4L-Device, das genau die ~30 AbletonOSC-Adressen spricht, die UnableSet
+nutzt (`udpreceive`/`udpsend` plus JS-LiveAPI). Dann bliebe die Bridge
+unverändert. Aufwand: etwa 1–2 Tage plus Test am echten Live. Risiko: Die
+Erfahrung vom 02.10. (zu viel LiveAPI-Abfragen lassen Live hängen), und es ist
+neuer Code, der so kurz vor Heiligabend nicht erprobt ist. Stand: Die
+Entscheidung wartet auf Patrick. → Patrick: lieber so wie AbleSet,
+nämlich dass der Host das Script selbst installiert. Umgesetzt (siehe Verlauf 6). Ein
+M4L-Device ist damit vom Tisch.
 
 ## Stand
 
@@ -201,7 +214,9 @@ Tests: shared 90, bridge 47, server 65, alle grün; Typecheck und Lint sauber.
 
 - [ ] In Live: globale Quantisierung auf **1 Bar** prüfen (Pflicht für die
       sample-genauen Sprünge).
-- [ ] AbletonOSC installiert? (Remote Script in Live aktivieren)
+- [x] AbletonOSC installiert: bringt UnableSet jetzt mit und kopiert es
+      beim Start selbst (am 27.11. auf Patricks Mac geschehen). Offen: in
+      Live einmal als Control Surface wählen.
 - [ ] Mit dem Set testen: Autoplay über `SONG END` (z. B. 604 → 848),
       quantized-Sprung im 6/8-Teil (Im Stall), Jump zum Section-Ende.
 - [ ] Prüfen, ob Live einen schon übergebenen Sprung verwirft, wenn man
@@ -228,13 +243,11 @@ Tests: shared 90, bridge 47, server 65, alle grün; Typecheck und Lint sauber.
 ## Testanleitung (27.11.2026)
 
 Voraussetzungen: AbleSet beenden (Port 39051 und Steuerung von Live).
-AbletonOSC ist auf dem Mac noch nicht installiert (in `Remote Scripts`
-liegt nur touchAble). Globale Quantisierung im Set: schon 1 Bar ✅.
+Globale Quantisierung im Set: schon 1 Bar ✅. AbletonOSC liegt schon in
+`Remote Scripts` (der Host installiert es selbst, wie AbleSet sein Script).
 
-1. AbletonOSC: von github.com/ideoforms/AbletonOSC laden, den Ordner als
-   `AbletonOSC` nach `~/Music/Ableton/User Library/Remote Scripts/`
-   kopieren, Live neu starten, unter Einstellungen → Link/Tempo/MIDI →
-   Control Surface „AbletonOSC“ wählen.
+1. Live neu starten, unter Einstellungen → Link/Tempo/MIDI → Control
+   Surface „AbletonOSC“ wählen (einmalig).
 2. Starten:
    `npx pnpm@10.33.0 install && npx pnpm@10.33.0 build`, dann
    `node packages/server/dist/index.js --data-dir "$HOME/Downloads/AC_Heilig Abend 2026 Project/UnableSet" --sheets-dir "$HOME/Downloads/SHEETS"`
@@ -260,6 +273,14 @@ liegt nur touchAble). Globale Quantisierung im Set: schon 1 Bar ✅.
          (Bis das geklärt ist: Safe Mode an)
 
 ## Verlauf
+
+- **27.11.2026 (6):** AbletonOSC (Upstream `0ca6821`) liegt im Repo
+  unter `packages/server/remote-script/`. Der Host kopiert es beim Start nach
+  `User Library/Remote Scripts` (nur bei lokalem Live, nie über eine selbst
+  installierte Kopie). Die Desktop-App packt es mit ein. Auf Patricks Mac
+  installiert.
+- **27.11.2026 (5):** Frage AbletonOSC vs. M4L-Device ohne Installation
+  besprochen (siehe Entscheidungen → Bridge).
 
 - **27.11.2026 (4):** Stopps laut Ablauf (CSV-Spalte `Stop`), Auto-Loops
   `+LOOP`/`+LOOPFULL` mit Knopf „Loop beenden“. Commits `0bab1f8`/`ac0f548`
