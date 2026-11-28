@@ -274,6 +274,11 @@ Globale Quantisierung im Set: schon 1 Bar ✅. AbletonOSC liegt schon in
 
 ## Verlauf
 
+- **28.11.2026:** AbletonOSC tauchte in Live nicht auf, weil Patricks User
+  Library in OneDrive liegt (`~/OneDrive/Musik/Ableton/User Library`). Der Host
+  liest den Ort jetzt aus Lives `Library.cfg` (alle Live-11+-Versionen) und
+  hat AbletonOSC dorthin installiert. Die Kopie unter `~/Music/Ableton/...`
+  ist überflüssig, schadet aber nicht.
 - **27.11.2026 (6):** AbletonOSC (Upstream `0ca6821`) liegt im Repo
   unter `packages/server/remote-script/`. Der Host kopiert es beim Start nach
   `User Library/Remote Scripts` (nur bei lokalem Live, nie über eine selbst

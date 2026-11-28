@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   REMOTE_SCRIPT_MARKER,
+  parseUserLibraryFromCfg,
   ensureRemoteScript,
   findBundledRemoteScript,
   isLocalHost,
@@ -26,8 +27,10 @@ describe('ensureRemoteScript', () => {
     target = join(home, 'Music', 'Ableton', 'User Library', 'Remote Scripts', 'AbletonOSC');
   });
 
-  const run = (oscHost = '127.0.0.1', platform: NodeJS.Platform = 'darwin') =>
+  const runAll = (oscHost = '127.0.0.1', platform: NodeJS.Platform = 'darwin') =>
     ensureRemoteScript({ oscHost, platform, home, bundleDir: bundle });
+  const run = (oscHost = '127.0.0.1', platform: NodeJS.Platform = 'darwin') =>
+    runAll(oscHost, platform)[0]!;
 
   it('installs into Remote Scripts when missing', () => {
     expect(run().status).toBe('installed');
@@ -64,13 +67,36 @@ describe('ensureRemoteScript', () => {
   });
 
   it('does not create a User Library that is not there', () => {
-    const result = ensureRemoteScript({
+    const [result] = ensureRemoteScript({
       oscHost: '127.0.0.1',
       platform: 'darwin',
       home: join(home, 'nobody'),
       bundleDir: bundle,
     });
-    expect(result.status).toBe('no-user-library');
+    expect(result!.status).toBe('no-user-library');
+  });
+
+  it('follows a User Library moved elsewhere (Library.cfg), e.g. into OneDrive', () => {
+    const moved = join(home, 'OneDrive', 'Musik', 'Ableton');
+    mkdirSync(join(moved, 'User Library'), { recursive: true });
+    const cfg = `<Ableton><ContentLibrary><UserLibrary><LibraryProject Id="1"><ProjectLocation />
+      <ProjectName Value="User Library" /><ProjectPath Value="${moved}/" /></LibraryProject></UserLibrary></ContentLibrary></Ableton>`;
+    for (const version of ['Live 12.4.16', 'Live 12.3']) {
+      const dir = join(home, 'Library', 'Preferences', 'Ableton', version);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'Library.cfg'), cfg);
+    }
+    // Live 10 points somewhere else and is ignored (AbletonOSC needs 11+)
+    const old = join(home, 'Library', 'Preferences', 'Ableton', 'Live 10.1');
+    mkdirSync(old, { recursive: true });
+    writeFileSync(join(old, 'Library.cfg'), cfg.replace(moved, join(home, 'old')));
+
+    const results = runAll();
+    expect(results).toHaveLength(1);
+    expect(results[0]!.status).toBe('installed');
+    expect(existsSync(join(moved, 'User Library', 'Remote Scripts', 'AbletonOSC', '__init__.py'))).toBe(
+      true,
+    );
   });
 });
 
@@ -79,6 +105,14 @@ describe('bundled script', () => {
     const dir = findBundledRemoteScript();
     expect(dir).toBeDefined();
     expect(existsSync(join(dir!, 'abletonosc', 'song.py'))).toBe(true);
+  });
+
+  it('reads the User Library from Library.cfg', () => {
+    const xml =
+      '<UserLibrary><LibraryProject Id="1"><ProjectLocation /><ProjectName Value="User Library" />' +
+      '<ProjectPath Value="/Users/x/OneDrive/Musik/Ableton" /></LibraryProject></UserLibrary>';
+    expect(parseUserLibraryFromCfg(xml)).toBe(join('/Users/x/OneDrive/Musik/Ableton', 'User Library'));
+    expect(parseUserLibraryFromCfg('<Ableton />')).toBeUndefined();
   });
 
   it('recognises local hosts', () => {

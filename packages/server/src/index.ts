@@ -53,8 +53,9 @@ const log = (message: string) => {
 
 // Like AbleSet: bring our own Remote Script along instead of a manual install
 if (config.installRemoteScript) {
-  const result = ensureRemoteScript({ oscHost: config.oscHost });
-  if (result.status !== 'unsupported-platform') log(result.message);
+  for (const result of ensureRemoteScript({ oscHost: config.oscHost })) {
+    if (result.status !== 'unsupported-platform') log(result.message);
+  }
 }
 
 const primaryBridge = new OscAbletonBridge({

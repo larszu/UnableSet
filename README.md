@@ -113,7 +113,9 @@ Voraussetzungen: **Node ≥ 20**, **pnpm ≥ 9**, Ableton **Live 11/12**.
 **1. AbletonOSC** bringt UnableSet mit
 (`packages/server/remote-script/AbletonOSC`, Upstream-Commit in
 `UNABLESET_VERSION`). Läuft Live auf demselben Rechner, kopiert der Host es
-beim Start selbst in die Remote-Scripts-Ablage (macOS:
+beim Start selbst in die Remote-Scripts-Ablage der User Library, die Live in
+seiner `Library.cfg` nennt (auch wenn sie verschoben wurde, z. B. in
+OneDrive). Ohne Eintrag nimmt er den Standardort (macOS:
 `~/Music/Ableton/User Library/Remote Scripts/`, Windows:
 `%USERPROFILE%\Documents\Ableton\User Library\Remote Scripts\`) und
 aktualisiert später nur die eigene Kopie, nie eine selbst installierte.
