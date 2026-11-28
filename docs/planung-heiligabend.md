@@ -274,6 +274,9 @@ Globale Quantisierung im Set: schon 1 Bar ✅. AbletonOSC liegt schon in
 
 ## Verlauf
 
+- **28.11.2026 (6):** Patrick hat die Rückwärts-Sprünge über die
+  Loop-Klammer am echten Live getestet: „funktioniert perfekt“. Offen bleibt
+  nur die Frage zu den Vorwärts-Sprüngen (siehe (5)).
 - **28.11.2026 (5):** Test: Das Timing stimmt jetzt. Durch das verschobene
   Ziel hört man aber kurz den Backing-Track vor der Section. Neu für
   **Rückwärts-Sprünge ohne Locator**: Im letzten Takt vor der Grenze (mit
