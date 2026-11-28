@@ -79,6 +79,8 @@ interface AppState {
   view: ViewTab;
   locked: boolean;
   ttsEnabled: boolean;
+  /** Setlist-Bearbeiten (Reihenfolge, Einträge) — startet immer gesperrt, nicht gespeichert. */
+  setlistEditing: boolean;
 
   setConnection(connection: ConnectionState): void;
   setLatency(latencyMs: number): void;
@@ -86,6 +88,7 @@ interface AppState {
   setView(view: ViewTab): void;
   setLocked(locked: boolean): void;
   setTtsEnabled(enabled: boolean): void;
+  setSetlistEditing(editing: boolean): void;
 }
 
 const prefs = loadPrefs();
@@ -112,6 +115,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   view: prefs.view,
   locked: prefs.locked,
   ttsEnabled: prefs.ttsEnabled,
+  setlistEditing: false,
 
   setConnection: (connection) => set({ connection }),
   setLatency: (latencyMs) => set({ latencyMs }),
@@ -194,6 +198,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const { view, locked } = get();
     savePrefs({ view, locked, ttsEnabled });
   },
+  setSetlistEditing: (setlistEditing) => set({ setlistEditing }),
 }));
 
 // ---------------------------------------------------------------------------

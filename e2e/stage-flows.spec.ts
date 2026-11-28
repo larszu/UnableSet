@@ -132,6 +132,9 @@ test('Setlist-Reorder überlebt einen Reload (Persistenz + Snapshot)', async ({ 
 
   // Eigene Setlist anlegen (Default ist an die Locator-Reihenfolge gebunden)
   page.on('dialog', (dialog) => void dialog.accept('E2E Show'));
+  // Setlist startet gesperrt — erst den Bearbeiten-Modus öffnen
+  await expect(page.getByTestId('entry-up-0')).toHaveCount(0);
+  await page.getByTestId('setlist-edit-toggle').click();
   await page.getByRole('button', { name: '+ Neu (Kopie)' }).click();
   await expect(page.getByTestId('setlist-select')).toContainText('E2E Show');
 

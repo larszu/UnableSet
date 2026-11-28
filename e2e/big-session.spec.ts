@@ -58,7 +58,8 @@ test('2000 Cue Points: Songs geparst, UI rendert, Suche funktioniert', async ({ 
   await expect(page.getByTestId('entry-list')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('entry-0')).toContainText('Song 001');
 
-  // Suche in der Bibliothek filtert schnell auf einen Treffer
+  // Suche in der Bibliothek filtert schnell auf einen Treffer (nur im Bearbeiten-Modus)
+  await page.getByTestId('setlist-edit-toggle').click();
   await page.getByTestId('library-search').fill('Song 399');
   await expect(page.getByTestId('song-library')).toContainText('Song 399');
   await expect(page.getByTestId('song-library').getByRole('listitem')).toHaveCount(1);

@@ -26,9 +26,16 @@ function newEntryId(songId: string): string {
   return `e${Date.now().toString(36)}-${entryCounter}-${songId}`;
 }
 
+/** Reihenfolge und Einträge nur im Bearbeiten-Modus änderbar; Cuen geht immer. */
+function useCanEditSetlist(): boolean {
+  const locked = useAppStore((s) => s.locked);
+  const editing = useAppStore((s) => s.setlistEditing);
+  return !locked && editing;
+}
+
 export function SetlistView() {
   const setlist = useAppStore(selectActiveSetlist);
-  const locked = useAppStore((s) => s.locked);
+  const canEdit = useCanEditSetlist();
 
   return (
     <div className="flex flex-col gap-4" data-testid="setlist-view">
@@ -36,7 +43,7 @@ export function SetlistView() {
       <SetlistPicker />
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
         {setlist ? <EntryList setlist={setlist} /> : <p className="text-stage-muted">Keine Setlist.</p>}
-        {!locked && setlist ? <SongLibrary setlist={setlist} /> : null}
+        {canEdit && setlist ? <SongLibrary setlist={setlist} /> : null}
       </div>
     </div>
   );
@@ -50,6 +57,8 @@ function SetlistPicker() {
   const setlists = useAppStore((s) => s.setlists);
   const activeSetlistId = useAppStore((s) => s.activeSetlistId);
   const locked = useAppStore((s) => s.locked);
+  const editing = useAppStore((s) => s.setlistEditing);
+  const setEditing = useAppStore((s) => s.setSetlistEditing);
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
 
@@ -75,6 +84,24 @@ function SetlistPicker() {
       </select>
       <button
         type="button"
+        data-testid="setlist-edit-toggle"
+        aria-pressed={editing}
+        onClick={() => {
+          setEditing(!editing);
+          setImportOpen(false);
+        }}
+        className={`min-h-11 rounded-lg border px-3 text-sm font-semibold ${
+          editing
+            ? 'border-stage-warn bg-stage-warn/15 text-stage-warn'
+            : 'border-stage-border bg-stage-surface-2 hover:bg-stage-border/40'
+        }`}
+        title={editing ? 'Bearbeiten beenden' : 'Reihenfolge und Einträge bearbeiten'}
+      >
+        {editing ? '✓ Fertig' : '✎ Bearbeiten'}
+      </button>
+      {editing ? (
+      <button
+        type="button"
         className="min-h-11 rounded-lg border border-stage-border bg-stage-surface-2 px-3 text-sm hover:bg-stage-border/40"
         onClick={() => {
           const name = prompt('Name der neuen Setlist:', 'Neue Show');
@@ -83,7 +110,8 @@ function SetlistPicker() {
       >
         + Neu (Kopie)
       </button>
-      {activeSetlistId !== 'default' ? (
+      ) : null}
+      {editing && activeSetlistId !== 'default' ? (
         <button
           type="button"
           className="min-h-11 rounded-lg border border-stage-danger/40 px-3 text-sm text-stage-danger hover:bg-stage-danger/10"
@@ -104,13 +132,15 @@ function SetlistPicker() {
         >
           ⇩ Export
         </a>
-        <button
-          type="button"
-          className="min-h-11 rounded-lg border border-stage-border bg-stage-surface-2 px-3 text-sm hover:bg-stage-border/40"
-          onClick={() => setImportOpen(!importOpen)}
-        >
-          ⇧ Import
-        </button>
+        {editing ? (
+          <button
+            type="button"
+            className="min-h-11 rounded-lg border border-stage-border bg-stage-surface-2 px-3 text-sm hover:bg-stage-border/40"
+            onClick={() => setImportOpen(!importOpen)}
+          >
+            ⇧ Import
+          </button>
+        ) : null}
       </div>
       {importOpen ? (
         <div className="w-full">
@@ -228,7 +258,7 @@ function EntryList({ setlist }: { setlist: Setlist }) {
 
       {setlist.entries.length === 0 ? (
         <p className="py-8 text-center text-stage-muted">
-          Leer — Songs aus der Bibliothek rechts hinzufügen.
+          Leer — unter „✎ Bearbeiten“ Songs aus der Bibliothek hinzufügen.
         </p>
       ) : (
         <ul className="space-y-1.5" data-testid="entry-list">
@@ -293,6 +323,7 @@ function EntryRow({
   const transport = useAppStore((s) => s.transport);
   const engine = useAppStore((s) => s.engine);
   const locked = useAppStore((s) => s.locked);
+  const canEdit = useCanEditSetlist();
   const bpm = useAppStore((s) => s.transport.bpm);
 
   const isCurrent = engine.currentEntryId === entry.entryId;
@@ -315,7 +346,7 @@ function EntryRow({
     return (
       <div className="flex min-h-12 items-center gap-3 rounded-lg border border-stage-danger/40 bg-stage-surface px-3 text-sm text-stage-danger">
         Song fehlt: {entry.songId}
-        {!locked ? (
+        {canEdit ? (
           <button
             type="button"
             className="ml-auto underline"
@@ -330,14 +361,14 @@ function EntryRow({
 
   return (
     <div
-      draggable={!locked}
+      draggable={canEdit}
       data-testid={`entry-${index}`}
       onDragStart={() => {
         dragIndexRef.current = index;
       }}
       onDragOver={(event) => event.preventDefault()}
       onDrop={() => {
-        if (dragIndexRef.current !== null) onMove(dragIndexRef.current, index);
+        if (canEdit && dragIndexRef.current !== null) onMove(dragIndexRef.current, index);
         dragIndexRef.current = null;
       }}
       className={`rounded-xl border transition-colors [contain-intrinsic-block-size:64px] [content-visibility:auto] ${
@@ -350,7 +381,7 @@ function EntryRow({
       style={song.color ? { borderLeftColor: song.color, borderLeftWidth: 4 } : undefined}
     >
       <div className="flex min-h-14 items-center gap-2 px-3 py-2">
-        {!locked ? (
+        {canEdit ? (
           <span className="cursor-grab select-none text-stage-muted" title="Ziehen zum Sortieren">
             ⠿
           </span>
@@ -388,7 +419,7 @@ function EntryRow({
         <span className="font-mono text-sm text-stage-muted tabular-nums">
           {song.lengthBeats > 0 ? formatBeatsAsDuration(song.lengthBeats, song.bpm ?? bpm) : '–'}
         </span>
-        {!locked ? (
+        {canEdit ? (
           <div className="flex items-center gap-1">
             <IconButton
               label="↑"
@@ -412,7 +443,7 @@ function EntryRow({
         ) : null}
       </div>
 
-      {expanded && !locked ? (
+      {expanded && canEdit ? (
         <div className="space-y-3 border-t border-stage-border px-4 py-3" data-testid={`entry-editor-${index}`}>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs uppercase tracking-wider text-stage-muted">Farbe</span>

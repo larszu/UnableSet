@@ -274,6 +274,13 @@ Globale Quantisierung im Set: schon 1 Bar ✅. AbletonOSC liegt schon in
 
 ## Verlauf
 
+- **28.11.2026 (7):** Die Setlist startet jetzt gesperrt. Mit
+  „✎ Bearbeiten“ / „✓ Fertig“ (pro Gerät, wird nicht gespeichert, nach dem
+  Neuladen wieder gesperrt) lassen sich Reihenfolge, Eintrag-Editor,
+  Bibliothek, Neu/Löschen/Import ändern. Cuen und Springen gehen immer.
+  Nebenbei aufgefallen: Der E2E-Test `big-session` (2000 Cue Points) schlägt
+  schon vorher fehl (0 Songs). Das hat nichts mit dieser Änderung zu tun und
+  ist noch nicht untersucht.
 - **28.11.2026 (6):** Patrick hat die Rückwärts-Sprünge über die
   Loop-Klammer am echten Live getestet: „funktioniert perfekt“. Offen bleibt
   nur die Frage zu den Vorwärts-Sprüngen (siehe (5)).
