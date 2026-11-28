@@ -49,12 +49,16 @@ const ARRIVAL_TOLERANCE_BEATS = 2;
 /** Springt Live bis so weit hinter der Grenze nicht, springt der Host selbst. */
 const FALLBACK_GRACE_BEATS = 0.5;
 /**
- * Live meldet die Position nur etwa alle 100 ms. Ein Sprung, den der Host
- * selbst ausführt, wird deshalb schon losgeschickt, wenn die Grenze vor der
- * nächsten Meldung liegt (etwas weniger als ein Intervall, damit er nicht
- * vor der Grenze ankommt).
+ * Sprünge ohne Locator führt der Host selbst aus. AbletonOSC arbeitet Befehle
+ * nur in seinem ~100-ms-Takt ab, und in genau diesem Takt kommen auch die
+ * Positionsmeldungen. Der Host weiß deshalb, an welcher Position Live den
+ * Befehl ausführen wird (aktuelle Position + ein Meldeschritt), und
+ * verschiebt das Ziel um den Abstand dieser Position zur Grenze: Das Raster
+ * läuft nahtlos weiter, die 1 erklingt nicht doppelt.
  */
-const HOST_JUMP_LOOKAHEAD_SECONDS = 0.08;
+const DEFAULT_TICK_SECONDS = 0.1;
+/** Größte Ziel-Verschiebung; mehr deutet auf gestörte Meldungen hin. */
+const MAX_PHASE_OFFSET_BEATS = 1;
 
 /**
  * Ein an Live übergebener Locator-Sprung (`cue_point/jump`): Live führt ihn
@@ -79,6 +83,8 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   private setlist: Setlist = { id: 'default', name: 'Alle Songs', entries: [] };
   private prevPositionBeats = 0;
   private inTick = false;
+  /** Beats zwischen zwei Positionsmeldungen (geglättet), 0 = noch unbekannt. */
+  private stepBeats = 0;
   private armed: ArmedJump | null = null;
   /** Section, in der der Playhead zuletzt war (Auto-Loop beim Betreten). */
   private lastSectionId: string | undefined;
@@ -305,6 +311,10 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       const now = transport.positionBeats;
       this.prevPositionBeats = now;
       let jumped = false;
+      const delta = now - prev;
+      if (transport.isPlaying && delta > 0 && delta < 1) {
+        this.stepBeats = this.stepBeats > 0 ? this.stepBeats * 0.7 + delta * 0.3 : delta;
+      }
 
       if (!transport.isPlaying) {
         // Stop verwirft Lives gequeueten Locator-Sprung
@@ -324,9 +334,18 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
             transport.timeSig,
             currentSong,
           );
-          const lookahead = (HOST_JUMP_LOOKAHEAD_SECONDS * Math.max(0, transport.bpm)) / 60;
-          if (boundary !== null && crossedBoundary(prev, now + lookahead, boundary)) {
-            this.executeQueuedJump(transport.timeSig);
+          const step = this.stepBeats > 0
+            ? this.stepBeats
+            : (DEFAULT_TICK_SECONDS * Math.max(0, transport.bpm)) / 60;
+          // Letzte Meldung, deren Befehl Live noch vor (oder kurz nach) der
+          // Grenze ausführt: Ausführung bei now + step
+          if (boundary !== null && boundary > prev + 1e-9 && boundary - now <= 2 * step + 1e-9) {
+            const executesAt = now + step;
+            const offset = Math.max(
+              -MAX_PHASE_OFFSET_BEATS,
+              Math.min(MAX_PHASE_OFFSET_BEATS, executesAt - boundary),
+            );
+            this.executeQueuedJump(transport.timeSig, offset);
             jumped = true;
           }
         }
@@ -618,7 +637,11 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     this.emitChanged();
   }
 
-  private executeQueuedJump(timeSig: [number, number]): void {
+  /**
+   * @param phaseOffsetBeats Verschiebung des Ziels, damit das Raster beim
+   *   Sprung nahtlos weiterläuft (nur bei laufendem Transport, siehe Tick).
+   */
+  private executeQueuedJump(timeSig: [number, number], phaseOffsetBeats = 0): void {
     const queued = this.state.queued;
     if (!queued) return;
     const song = this.songById(queued.songId);
@@ -634,7 +657,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
 
     this.armed = null;
     this.clearSectionLoop();
-    this.teleport(target);
+    this.teleport(Math.max(0, target + phaseOffsetBeats));
     if (queued.entryId) this.state.currentEntryId = queued.entryId;
     else {
       const match = this.playableEntries().find((candidate) => candidate.songId === song.id);

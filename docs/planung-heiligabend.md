@@ -274,6 +274,15 @@ Globale Quantisierung im Set: schon 1 Bar ✅. AbletonOSC liegt schon in
 
 ## Verlauf
 
+- **28.11.2026 (4):** Mit Lives Klick solo war beim Section-Sprung die 1
+  doppelt zu hören, weil der Host-Sprung kurz nach der Grenze ankam. Section-
+  Sprünge (Clips, kein Locator) kann Live nicht selbst quantisieren. AbleSet
+  springt laut Doku zu solchen Sections nur im Stopp. Neu: Der Host verschiebt
+  das Ziel um den Abstand zwischen der Position, an der Live den Befehl
+  ausführt (aktuelle Meldung + ein Meldeschritt), und der Grenze. Damit läuft
+  das Raster nahtlos weiter. Am echten Live mit Klick prüfen. Klappt es nicht,
+  gibt es zwei Alternativen: Locators an den wichtigen Sections setzen, oder
+  wie AbleSet Section-Sprünge nur über Locators zulassen.
 - **28.11.2026 (3):** Startsymbol `~/Desktop/UnableSet Heiligabend.command`
   (liegt nicht im Repo). Es baut nur neu, wenn sich der Code geändert hat
   (Stempel `packages/server/dist/.build-commit`), startet den Host mit

@@ -56,6 +56,19 @@ describe('SetlistEngine', () => {
     engine.handleTransportTick({ ...bridge.transport, timeSig: [4, 4] });
   }
 
+  /** Spielt in realistischen Meldeschritten (120 BPM, 100 ms = 0,2 Beats). */
+  function playTo(toBeats: number, step = 0.2): void {
+    let position = bridge.transport.positionBeats;
+    while (position + step < toBeats - 1e-9 && !bridge.actions.some((a) => a.startsWith('pos:'))) {
+      position = Math.round((position + step) * 1000) / 1000;
+      tick(position);
+    }
+  }
+
+  function jumps(): number[] {
+    return bridge.actions.filter((a) => a.startsWith('pos:')).map((a) => Number(a.slice(4)));
+  }
+
   describe('Queue & Jump-Modi', () => {
     it('Queue bei stehendem Transport positioniert sofort', () => {
       engine.queue('c', 'e-c');
@@ -70,12 +83,36 @@ describe('SetlistEngine', () => {
       expect(engine.getState().queued?.songId).toBe('c');
 
       tick(5.6);
-      expect(bridge.actions.filter((a) => a.startsWith('pos:'))).toHaveLength(0);
+      expect(jumps()).toHaveLength(0);
 
-      // Taktgrenze 8 überschritten → Sprung
-      tick(8.1);
-      expect(bridge.actions).toContain('pos:80');
+      // Taktgrenze 8: Sprung geht mit der letzten Meldung davor raus
+      playTo(8.2);
+      expect(jumps()).toHaveLength(1);
+      expect(jumps()[0]).toBeCloseTo(79.8, 1); // Schritt noch vom 0,6er-Sprung geglättet
       expect(engine.getState().queued).toBeUndefined();
+    });
+
+    it('Host-Sprung hält das Raster: Ziel um den Rest bis zur Grenze verschoben', () => {
+      tick(7.0);
+      engine.queue('c', 'e-c');
+      tick(7.2);
+      tick(7.4);
+      expect(jumps()).toHaveLength(0);
+      // Live führt den Befehl mit der nächsten Meldung aus, also bei 7,8:
+      // 0,2 Beats vor der Grenze 8 → Ziel 80 − 0,2
+      tick(7.6);
+      expect(jumps()).toHaveLength(1);
+      expect(jumps()[0]).toBeCloseTo(79.8, 6);
+    });
+
+    it('verpasste Grenze: Ziel liegt entsprechend hinter dem Anfang', () => {
+      tick(5.0);
+      engine.queue('c', 'e-c');
+      tick(5.6);
+      tick(8.1); // Meldungen ausgefallen, Grenze schon vorbei
+      expect(jumps()).toHaveLength(1);
+      expect(jumps()[0]).toBeGreaterThan(80);
+      expect(jumps()[0]).toBeLessThanOrEqual(81);
     });
 
     it('endOfSong: wartet bis zum Songende', () => {
@@ -83,11 +120,13 @@ describe('SetlistEngine', () => {
       tick(5.0);
       engine.queue('c', 'e-c');
 
-      tick(8.1); // Taktgrenze — darf NICHT springen
-      expect(bridge.actions.filter((a) => a.startsWith('pos:'))).toHaveLength(0);
+      playTo(8.4); // Taktgrenze — darf NICHT springen
+      expect(jumps()).toHaveLength(0);
 
-      tick(32.1); // Songende von A
-      expect(bridge.actions).toContain('pos:80');
+      tick(31.0);
+      playTo(32.2); // Songende von A
+      expect(jumps()).toHaveLength(1);
+      expect(jumps()[0]).toBeCloseTo(79.8, 6);
     });
 
     it('endOfSection: springt am Ende der aktuellen Section', () => {
@@ -95,11 +134,13 @@ describe('SetlistEngine', () => {
       tick(5.0);
       engine.queue('c', 'e-c');
 
-      tick(15.7);
-      expect(bridge.actions.filter((a) => a.startsWith('pos:'))).toHaveLength(0);
+      tick(15.0);
+      playTo(15.4);
+      expect(jumps()).toHaveLength(0);
 
-      tick(15.9); // Section a#0 endet bei 16 — liegt vor der nächsten Positionsmeldung
-      expect(bridge.actions).toContain('pos:80');
+      playTo(16.2); // Section a#0 endet bei 16
+      expect(jumps()).toHaveLength(1);
+      expect(jumps()[0]).toBeCloseTo(79.8, 6);
     });
 
     it('manual: springt nie automatisch, nur per jumpNow', () => {
@@ -374,8 +415,10 @@ describe('SetlistEngine', () => {
       expect(bridge.actions.filter((action) => action.startsWith('pos:'))).toEqual([]);
       tick(244.5); // letzter Takt vor dem Loop-Ende: Loop wird gelöst
       expect(bridge.loop.enabled).toBe(false);
-      tick(248.05);
-      expect(bridge.actions).toContain('pos:0');
+      playTo(248.2);
+      expect(jumps()).toHaveLength(1);
+      expect(jumps()[0]).toBeCloseTo(0, 6); // Ziel 0, nie davor
+
     });
   });
 
