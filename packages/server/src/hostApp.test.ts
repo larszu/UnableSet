@@ -144,7 +144,8 @@ describe('HostApp (WebSocket-Roundtrip)', () => {
         (m) => m.type === 'transport' && m.transport.isPlaying,
       );
       if (transportMsg.type !== 'transport') throw new Error('unreachable');
-      expect(transportMsg.transport.bar).toBe(17);
+      // Takte zählen ab Songanfang (Outro beginnt bei Beat 64)
+      expect(transportMsg.transport.bar).toBe(1);
       expect(transportMsg.transport.beat).toBe(2);
       expect(transportMsg.transport.currentSongId).toBe(songsMsg.songs[1].id);
     }

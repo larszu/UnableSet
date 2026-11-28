@@ -95,10 +95,10 @@ describe('SetlistEngine', () => {
       tick(5.0);
       engine.queue('c', 'e-c');
 
-      tick(15.9);
+      tick(15.7);
       expect(bridge.actions.filter((a) => a.startsWith('pos:'))).toHaveLength(0);
 
-      tick(16.2); // Section a#0 endet bei 16
+      tick(15.9); // Section a#0 endet bei 16 — liegt vor der nächsten Positionsmeldung
       expect(bridge.actions).toContain('pos:80');
     });
 

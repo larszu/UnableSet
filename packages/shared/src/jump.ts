@@ -4,14 +4,19 @@
  * liefert keine Beat-Callbacks); alles hier ist deshalb unit-getestet.
  */
 
-import { quarterBeatsPerBar } from './beats.js';
+import { barAnchorBeats, quarterBeatsPerBar } from './beats.js';
 import type { JumpMode, Section, Song } from './types.js';
 
-/** Nächste Taktgrenze strikt nach der Position. */
-export function nextBarBoundary(positionBeats: number, timeSig: [number, number]): number {
+/** Nächste Taktgrenze strikt nach der Position, Raster ab `anchorBeats`. */
+export function nextBarBoundary(
+  positionBeats: number,
+  timeSig: [number, number],
+  anchorBeats = 0,
+): number {
   const perBar = quarterBeatsPerBar(timeSig);
-  const bars = Math.floor(positionBeats / perBar + 1e-9);
-  const boundary = (bars + 1) * perBar;
+  const relative = positionBeats - anchorBeats;
+  const bars = Math.floor(relative / perBar + 1e-9);
+  const boundary = anchorBeats + (bars + 1) * perBar;
   // Position exakt auf einer Taktgrenze: die nächste ist einen Takt weiter
   return boundary <= positionBeats + 1e-9 ? boundary + perBar : boundary;
 }
@@ -38,24 +43,26 @@ export function jumpBoundaryFor(
   const songEnd = currentSong ? currentSong.startBeat + currentSong.lengthBeats : null;
   const section = currentSong ? sectionAtBeat(currentSong, positionBeats) : undefined;
   const sectionEnd = section ? section.startBeat + section.lengthBeats : null;
+  const anchor = barAnchorBeats(currentSong, positionBeats);
+  const nextBar = () => nextBarBoundary(positionBeats, timeSig, anchor);
 
   switch (mode) {
     case 'manual':
       return null;
     case 'quantized': {
-      const bar = nextBarBoundary(positionBeats, timeSig);
-      // nie über das Songende hinaus warten
-      return songEnd !== null ? Math.min(bar, songEnd) : bar;
+      // Nie über Section- oder Songende hinaus: dort beginnt sicher ein Takt,
+      // auch wenn danach die Taktart wechselt
+      return Math.min(nextBar(), sectionEnd ?? Infinity, songEnd ?? Infinity);
     }
     case 'endOfSection':
-      return sectionEnd ?? songEnd ?? nextBarBoundary(positionBeats, timeSig);
+      return sectionEnd ?? songEnd ?? nextBar();
     case 'endOfSong':
-      return songEnd ?? nextBarBoundary(positionBeats, timeSig);
+      return songEnd ?? nextBar();
     case 'dynamic':
       // nächstgelegene musikalisch sinnvolle Grenze: Section-Ende, sonst Taktgrenze
       return sectionEnd ?? (songEnd !== null
-        ? Math.min(nextBarBoundary(positionBeats, timeSig), songEnd)
-        : nextBarBoundary(positionBeats, timeSig));
+        ? Math.min(nextBar(), songEnd)
+        : nextBar());
   }
 }
 

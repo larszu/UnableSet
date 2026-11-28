@@ -18,6 +18,7 @@ import {
   findSongAtBeat,
   jumpBoundaryFor,
   jumpTargetBeats,
+  barAnchorBeats,
   quarterBeatsPerBar,
   sectionAtBeat,
   songWithOverrides,
@@ -47,6 +48,13 @@ const CUE_LEAD_SECONDS = 0.35;
 const ARRIVAL_TOLERANCE_BEATS = 2;
 /** Springt Live bis so weit hinter der Grenze nicht, springt der Host selbst. */
 const FALLBACK_GRACE_BEATS = 0.5;
+/**
+ * Live meldet die Position nur etwa alle 100 ms. Ein Sprung, den der Host
+ * selbst ausführt, wird deshalb schon losgeschickt, wenn die Grenze vor der
+ * nächsten Meldung liegt (etwas weniger als ein Intervall, damit er nicht
+ * vor der Grenze ankommt).
+ */
+const HOST_JUMP_LOOKAHEAD_SECONDS = 0.08;
 
 /**
  * Ein an Live übergebener Locator-Sprung (`cue_point/jump`): Live führt ihn
@@ -316,7 +324,8 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
             transport.timeSig,
             currentSong,
           );
-          if (boundary !== null && crossedBoundary(prev, now, boundary)) {
+          const lookahead = (HOST_JUMP_LOOKAHEAD_SECONDS * Math.max(0, transport.bpm)) / 60;
+          if (boundary !== null && crossedBoundary(prev, now + lookahead, boundary)) {
             this.executeQueuedJump(transport.timeSig);
             jumped = true;
           }
@@ -505,7 +514,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     if (remaining > barBeats + EPSILON || remaining <= leadBeats) return false;
     if (this.cueAt(boundary)) return true;
     if (!song) return false;
-    const bars = (boundary - song.startBeat) / barBeats;
+    const bars = (boundary - barAnchorBeats(song, now)) / barBeats;
     return Math.abs(bars - Math.round(bars)) < 1e-6;
   }
 

@@ -147,3 +147,21 @@ describe('afterwardsDue', () => {
     expect(afterwardsDue(long, 200)).toBe(true);
   });
 });
+
+describe('Taktraster nach Taktartwechseln (Heiligabend-Set)', () => {
+  // Nach einem 3/8-Takt liegen die 4/4-Takte um 1,5 bzw. 2 Beats versetzt:
+  // Der Song beginnt bei 4510, kein Vielfaches von 4.
+  const song = makeSong(4510, 64, [makeSection('a', 4510, 4), makeSection('loop', 4514, 24)]);
+
+  it('rechnet den nächsten Takt ab der Section, nicht ab Beat 0', () => {
+    expect(nextBarBoundary(4515, [4, 4], 4514)).toBe(4518);
+    expect(jumpBoundaryFor('quantized', 4515, [4, 4], song)).toBe(4518);
+    // Raster ab 0 hätte 4516 geliefert, also zwei Schläge zu früh
+    expect(nextBarBoundary(4515, [4, 4])).toBe(4516);
+  });
+
+  it('wartet nie über das Section-Ende hinaus', () => {
+    const odd = makeSong(0, 64, [makeSection('a', 0, 6), makeSection('b', 6, 58)]);
+    expect(jumpBoundaryFor('quantized', 5, [4, 4], odd)).toBe(6);
+  });
+});

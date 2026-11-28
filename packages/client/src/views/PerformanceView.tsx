@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { afterwardsDue, sectionAtBeat } from '@unableset/shared';
+import { afterwardsDue, findSongAtBeat, sectionAtBeat, songBarBeat } from '@unableset/shared';
 import {
   resolveEntry,
   selectActiveSetlist,
@@ -17,10 +17,28 @@ import { formatBeatsAsDuration, formatTimecode } from '../format.js';
 import { SongProgress } from '../components/SongProgress.js';
 import { TransportControls } from '../components/TransportControls.js';
 import { announceSong } from '../tts.js';
+import { useLivePosition } from '../hooks/useLivePosition.js';
 
-function BeatFlash() {
-  const beat = useAppStore((s) => s.transport.beat);
+/** Bar.beat counter running smoothly between Live's ~100 ms position updates. */
+function LiveBarBeat() {
+  const position = useLivePosition();
+  const songs = useAppStore((s) => s.songs);
+  const timeSig = useAppStore((s) => s.transport.timeSig);
   const isPlaying = useAppStore((s) => s.transport.isPlaying);
+  const { bar, beat } = songBarBeat(findSongAtBeat(songs, position), position, timeSig);
+  return (
+    <div className="flex items-center justify-end gap-3">
+      <BeatFlash beat={beat} isPlaying={isPlaying} />
+      <p className="text-6xl font-bold tabular-nums" data-testid="bar-beat">
+        {bar}
+        <span className="text-stage-muted">.</span>
+        {beat}
+      </p>
+    </div>
+  );
+}
+
+function BeatFlash({ beat, isPlaying }: { beat: number; isPlaying: boolean }) {
   const [flash, setFlash] = useState(false);
   const prevBeat = useRef(beat);
 
@@ -127,14 +145,7 @@ export function PerformanceView() {
             ) : null}
           </div>
           <div className="text-right font-mono">
-            <div className="flex items-center justify-end gap-3">
-              <BeatFlash />
-              <p className="text-6xl font-bold tabular-nums" data-testid="bar-beat">
-                {transport.bar}
-                <span className="text-stage-muted">.</span>
-                {transport.beat}
-              </p>
-            </div>
+            <LiveBarBeat />
             <p className="mt-1 text-stage-muted tabular-nums">
               {transport.bpm.toFixed(1)} BPM · {transport.timeSig[0]}/{transport.timeSig[1]} ·{' '}
               {formatTimecode(transport.positionBeats, transport.bpm)}

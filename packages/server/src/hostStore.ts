@@ -9,7 +9,7 @@ import {
   INITIAL_ENGINE,
   INITIAL_MIDI,
   INITIAL_TRANSPORT,
-  beatsToBarBeat,
+  songBarBeat,
   findSongAtBeat,
   sectionAtBeat,
   type BridgeStatus,
@@ -102,8 +102,8 @@ export class HostStore extends EventEmitter<HostStoreEvents> {
 
   /** Roh-Transport der Bridge → angereicherter TransportState (Bar/Beat, Song, Section, Queue). */
   applyBridgeTransport(raw: BridgeTransport): void {
-    const { bar, beat } = beatsToBarBeat(raw.positionBeats, raw.timeSig);
     const currentSong = findSongAtBeat(this.songs, raw.positionBeats);
+    const { bar, beat } = songBarBeat(currentSong, raw.positionBeats, raw.timeSig);
     const currentSection = currentSong
       ? sectionAtBeat(currentSong, raw.positionBeats)
       : undefined;

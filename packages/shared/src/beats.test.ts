@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beatsToBarBeat, beatsToSeconds, findSongAtBeat, quarterBeatsPerBar } from './beats.js';
+import { beatsToBarBeat, beatsToSeconds, findSongAtBeat, quarterBeatsPerBar, songBarBeat } from './beats.js';
 import type { Song } from './types.js';
 
 describe('quarterBeatsPerBar', () => {
@@ -84,5 +84,31 @@ describe('findSongAtBeat', () => {
 
   it('nach dem letzten Song ergibt undefined', () => {
     expect(findSongAtBeat(songs, 500)).toBeUndefined();
+  });
+});
+
+describe('songBarBeat', () => {
+  const song: Song = {
+    id: 's',
+    title: 'Macht hoch',
+    tags: [],
+    startBeat: 4510,
+    lengthBeats: 64,
+    sections: [
+      { id: 'a', name: 'Tag', startBeat: 4510, lengthBeats: 4 },
+      { id: 'b', name: 'Gebet', startBeat: 4514, lengthBeats: 24 },
+    ],
+    autoplayNext: true,
+    stopAfter: false,
+  };
+
+  it('zählt Takte ab Songanfang, Schläge ab der Section', () => {
+    expect(songBarBeat(song, 4510, [4, 4])).toEqual({ bar: 1, beat: 1 });
+    expect(songBarBeat(song, 4514, [4, 4])).toEqual({ bar: 2, beat: 1 });
+    expect(songBarBeat(song, 4519.5, [4, 4])).toEqual({ bar: 3, beat: 2 });
+  });
+
+  it('außerhalb eines Songs absolut', () => {
+    expect(songBarBeat(undefined, 5, [4, 4])).toEqual({ bar: 2, beat: 2 });
   });
 });

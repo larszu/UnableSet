@@ -23,7 +23,7 @@
 import osc from 'osc';
 import type { OscPacket, OscTypedArg, RemoteInfo, UDPPort } from 'osc';
 import {
-  beatsToBarBeat,
+  songBarBeat,
   beatsToSeconds,
   findSongAtBeat,
   quarterBeatsPerBar,
@@ -451,9 +451,9 @@ export class AblesetCompatServer {
   /** Positions-Werte: ändern sich laufend (Transport/aktiver Song/Queue/Restzeit). */
   private positionValues(state: HostState): OscMsg[] {
     const transport = state.transport;
-    const { bar, beat } = beatsToBarBeat(transport.positionBeats, transport.timeSig);
     const entries = this.playableEntries(state);
     const song = findSongAtBeat(state.songs, transport.positionBeats);
+    const { bar, beat } = songBarBeat(song, transport.positionBeats, transport.timeSig);
     const section = song ? sectionAtBeat(song, transport.positionBeats) : undefined;
     const activeIndex = this.currentEntryIndex(state);
 

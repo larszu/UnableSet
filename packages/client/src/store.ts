@@ -62,6 +62,8 @@ interface AppState {
   serverVersion: string | null;
   bridge: BridgeStatus | null;
   transport: TransportState;
+  /** performance.now() when the last transport update arrived (for extrapolation). */
+  transportAt: number;
   songs: Song[];
   setlists: Setlist[];
   activeSetlistId: string;
@@ -94,6 +96,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   serverVersion: null,
   bridge: null,
   transport: INITIAL_TRANSPORT,
+  transportAt: 0,
   songs: [],
   setlists: [],
   activeSetlistId: 'default',
@@ -120,6 +123,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           serverVersion: message.state.serverVersion,
           bridge: message.state.bridge,
           transport: message.state.transport,
+          transportAt: performance.now(),
           songs: message.state.songs,
           setlists: message.state.setlists,
           activeSetlistId: message.state.activeSetlistId,
@@ -135,7 +139,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         });
         break;
       case 'transport':
-        set({ transport: message.transport });
+        set({ transport: message.transport, transportAt: performance.now() });
         break;
       case 'songs':
         set({ songs: message.songs });

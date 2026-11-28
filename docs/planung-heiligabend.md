@@ -274,6 +274,19 @@ Globale Quantisierung im Set: schon 1 Bar ✅. AbletonOSC liegt schon in
 
 ## Verlauf
 
+- **28.11.2026 (2):** Erster Test am echten Live: Sprünge kamen vor dem
+  Takt, und der Zähler hing hinterher. Befehle an Live kommen ohne spürbare
+  Latenz an, Remote-Geräte laufen synchron zur Host-Ansicht. Ursachen und Fixes:
+  - Das Taktraster lief ab Beat 0. Nach den 3/8- und 6/8-Takten liegt es
+    versetzt (z. B. Gebet bei 4514, kein Vielfaches von 4), deshalb kamen
+    Sprünge, die der Host selbst ausführt, bis zu zwei Schläge zu früh. Das
+    Raster läuft jetzt ab Section- bzw. Songanfang und nie über das
+    Section-Ende hinaus.
+  - Der Zähler zeigt Takte ab Songanfang (statt absolut). Er läuft zwischen
+    den ~100-ms-Meldungen von AbletonOSC selbst weiter (Extrapolation im
+    Client).
+  - Sprünge, die der Host selbst ausführt, schickt er jetzt 80 ms vorher los.
+    Sprünge auf Locators macht weiterhin Live selbst, auf den Takt genau.
 - **28.11.2026:** AbletonOSC tauchte in Live nicht auf, weil Patricks User
   Library in OneDrive liegt (`~/OneDrive/Musik/Ableton/User Library`). Der Host
   liest den Ort jetzt aus Lives `Library.cfg` (alle Live-11+-Versionen) und
