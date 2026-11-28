@@ -274,6 +274,15 @@ Globale Quantisierung im Set: schon 1 Bar ✅. AbletonOSC liegt schon in
 
 ## Verlauf
 
+- **28.11.2026 (5):** Test: Das Timing stimmt jetzt. Durch das verschobene
+  Ziel hört man aber kurz den Backing-Track vor der Section. Neu für
+  **Rückwärts-Sprünge ohne Locator**: Im letzten Takt vor der Grenze (mit
+  Luft für zwei Meldeschritte) legt der Host Lives Loop-Klammer
+  Ziel → Grenze. Live springt sample-genau selbst, und nach dem Rücksprung
+  nimmt der Host die Klammer wieder weg. Neu queuen oder Stop nimmt sie
+  zurück. Springt Live nicht, springt der Host selbst. Vorwärts-Sprünge
+  bleiben beim verschobenen Ziel. Offen: Sollen Vorwärts-Sprünge lieber
+  minimal später einsetzen (ohne Vorlauf), oder dort Locators setzen?
 - **28.11.2026 (4):** Mit Lives Klick solo war beim Section-Sprung die 1
   doppelt zu hören, weil der Host-Sprung kurz nach der Grenze ankam. Section-
   Sprünge (Clips, kein Locator) kann Live nicht selbst quantisieren. AbleSet

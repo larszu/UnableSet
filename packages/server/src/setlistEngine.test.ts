@@ -413,12 +413,58 @@ describe('SetlistEngine', () => {
       tick(229); // nächste Taktgrenze (232) wird ignoriert
       tick(232.2);
       expect(bridge.actions.filter((action) => action.startsWith('pos:'))).toEqual([]);
-      tick(244.5); // letzter Takt vor dem Loop-Ende: Loop wird gelöst
+      // Letzter Takt vor dem Loop-Ende: Das Ziel (0) liegt davor, also wird
+      // aus dem Section-Loop die Sprung-Klammer 0–248, und Live springt selbst
+      tick(244.5);
+      expect(bridge.actions).toContain('loop:0:248:true');
+      tick(247.9);
+      tick(0.1);
       expect(bridge.loop.enabled).toBe(false);
-      playTo(248.2);
-      expect(jumps()).toHaveLength(1);
-      expect(jumps()[0]).toBeCloseTo(0, 6); // Ziel 0, nie davor
+      expect(jumps()).toEqual([]);
+      expect(engine.getState().queued).toBeUndefined();
 
+    });
+  });
+
+  describe('Rückwärts-Sprung über die Loop-Klammer', () => {
+    beforeEach(() => {
+      tick(20);
+      engine.queue('a', 'e-a', 'a#0'); // zurück an den Anfang von A
+    });
+
+    it('legt die Klammer Ziel → Grenze, Live springt selbst', () => {
+      tick(20.2);
+      expect(bridge.actions).toContain('loop:0:24:true');
+      expect(jumps()).toHaveLength(0);
+
+      tick(23.8);
+      tick(0.1); // Live ist an der Grenze 24 zurückgesprungen
+      expect(bridge.actions).toContain('loopEnabled:false');
+      expect(bridge.loop.enabled).toBe(false);
+      expect(engine.getState().queued).toBeUndefined();
+      expect(engine.getState().currentEntryId).toBe('e-a');
+      expect(jumps()).toHaveLength(0);
+    });
+
+    it('neu gequeuet: Klammer wird zurückgenommen', () => {
+      tick(20.2);
+      engine.queue('c', 'e-c');
+      expect(bridge.loop.enabled).toBe(false);
+    });
+
+    it('springt Live nicht, springt der Host selbst', () => {
+      tick(20.2);
+      tick(24.6);
+      expect(jumps()).toEqual([0]);
+      expect(bridge.loop.enabled).toBe(false);
+    });
+
+    it('zu knapp vor der Grenze: kein Loop, Host-Sprung mit Raster', () => {
+      bridge.actions.length = 0;
+      tick(23.7);
+      tick(23.9);
+      expect(bridge.actions.some((a) => a.startsWith('loop:'))).toBe(false);
+      expect(jumps()).toHaveLength(1);
     });
   });
 

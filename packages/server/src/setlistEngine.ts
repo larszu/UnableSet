@@ -75,6 +75,8 @@ interface ArmedJump {
   entryId?: string;
   /** autoplay: Eintrag des Songs, der gerade zu Ende geht. */
   endingEntryId?: string;
+  /** Rückwärts-Sprung über Lives Loop-Klammer (Ziel → Grenze) statt Locator. */
+  viaLoop?: boolean;
 }
 
 export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
@@ -228,6 +230,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       this.log(`Queue: unbekannter Song ${songId}`);
       return;
     }
+    this.cancelLoopJump();
     this.state.queued = { songId, ...(entryId ? { entryId } : {}), ...(sectionId ? { sectionId } : {}) };
     this.emitChanged();
 
@@ -238,6 +241,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
 
   clearQueue(): void {
     if (!this.state.queued) return;
+    this.cancelLoopJump();
     delete this.state.queued;
     this.emitChanged();
   }
@@ -291,6 +295,13 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     this.emitChanged();
   }
 
+  /** Eine schon gelegte Loop-Klammer für einen Rückwärts-Sprung zurücknehmen. */
+  private cancelLoopJump(): void {
+    if (!this.armed?.viaLoop) return;
+    this.bridge.setLoopEnabled(false);
+    this.armed = null;
+  }
+
   private clearSectionLoop(): void {
     if (!this.state.loopSectionId) return;
     this.bridge.setLoopEnabled(false);
@@ -318,12 +329,15 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
 
       if (!transport.isPlaying) {
         // Stop verwirft Lives gequeueten Locator-Sprung
+        if (this.armed?.viaLoop) this.bridge.setLoopEnabled(false);
         this.armed = null;
       } else if (this.armed) {
         jumped = this.followArmedJump(prev, now);
       } else {
         // 0) Kommt eine Grenze in Reichweite, den Sprung an Live übergeben
+        //    (Locator, sonst bei Rückwärts-Sprüngen über die Loop-Klammer)
         this.armCueJumpIfDue(now, transport);
+        if (!this.armed) this.armLoopJumpIfDue(now, transport);
 
         // 1) Gequeueter Sprung an der Modus-Grenze (Host springt selbst)
         if (!this.armed && this.state.queued) {
@@ -453,6 +467,48 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   }
 
   /**
+   * Rückwärts-Sprung ohne Locator (z. B. „Chorus nochmal“): Lives Loop-Klammer
+   * vom Ziel bis zur Grenze legen. Live springt dann an der Grenze selbst und
+   * sample-genau zurück; nach der Ankunft nimmt der Host die Klammer wieder
+   * weg. Nur wenn die Klammer sicher vor der Grenze in Live ankommt.
+   */
+  private armLoopJumpIfDue(now: number, transport: BridgeTransport): void {
+    const queued = this.state.queued;
+    if (!queued) return;
+    const song = this.songById(queued.songId);
+    if (!song) return;
+    const section = queued.sectionId
+      ? song.sections.find((candidate) => candidate.id === queued.sectionId)
+      : undefined;
+    const target = jumpTargetBeats(song, section, section ? this.state.preRollBars : 0, transport.timeSig);
+    if (target > now + EPSILON) return; // vorwärts: Loop kann nur zurück
+    if (this.cueAt(target) && transport.launchQuantization === LIVE_QUANTIZATION_ONE_BAR) return;
+
+    const currentSong = findSongAtBeat(this.songs, now);
+    const boundary = jumpBoundaryFor(this.jumpModeAt(currentSong, now), now, transport.timeSig, currentSong);
+    if (boundary === null || boundary - target < EPSILON) return;
+    const barBeats = quarterBeatsPerBar(transport.timeSig);
+    const step = this.stepBeats > 0
+      ? this.stepBeats
+      : (DEFAULT_TICK_SECONDS * Math.max(0, transport.bpm)) / 60;
+    const remaining = boundary - now;
+    // Im letzten Takt vor der Grenze, aber mit Luft für zwei Meldeschritte
+    if (remaining > barBeats + EPSILON || remaining <= 2 * step + EPSILON) return;
+
+    this.clearSectionLoop();
+    this.bridge.setLoop(target, boundary - target, true);
+    this.armed = {
+      kind: 'queued',
+      target,
+      deadline: boundary + FALLBACK_GRACE_BEATS,
+      songId: song.id,
+      viaLoop: true,
+      ...(queued.entryId ? { entryId: queued.entryId } : {}),
+    };
+    this.log(`Rückwärts-Sprung über Loop-Klammer ${target}–${boundary}`);
+  }
+
+  /**
    * Jump-Modus an dieser Stelle: In einem laufenden `+LOOPFULL`-Loop wird
    * der Durchlauf immer zu Ende gespielt (wie AbleSet) — dort gilt
    * „Section-Ende" statt Takt.
@@ -559,7 +615,9 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     if (!armed) return false;
     const atTarget = (beats: number) =>
       beats >= armed.target - 0.01 && beats <= armed.target + ARRIVAL_TOLERANCE_BEATS;
-    if (atTarget(now) && !atTarget(prev)) {
+    // Loop-Sprung: Live ist zurückgesprungen (auch bei kurzer Klammer erkennbar)
+    const wrapped = armed.viaLoop === true && now < prev - EPSILON && atTarget(now);
+    if (wrapped || (atTarget(now) && !atTarget(prev))) {
       this.completeArmedJump(armed);
       return true;
     }
@@ -574,6 +632,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
 
   private completeArmedJump(armed: ArmedJump): void {
     this.armed = null;
+    if (armed.viaLoop) this.bridge.setLoopEnabled(false);
     if (armed.kind === 'autoplay') {
       if (armed.endingEntryId) this.markPlayed(armed.endingEntryId, true);
     } else {
@@ -655,6 +714,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       : undefined;
     const target = jumpTargetBeats(song, section, section ? this.state.preRollBars : 0, timeSig);
 
+    this.cancelLoopJump();
     this.armed = null;
     this.clearSectionLoop();
     this.teleport(Math.max(0, target + phaseOffsetBeats));
