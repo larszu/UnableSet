@@ -274,6 +274,11 @@ Globale Quantisierung im Set: schon 1 Bar ✅. AbletonOSC liegt schon in
 
 ## Verlauf
 
+- **28.11.2026 (3):** Startsymbol `~/Desktop/UnableSet Heiligabend.command`
+  (liegt nicht im Repo). Es baut nur neu, wenn sich der Code geändert hat
+  (Stempel `packages/server/dist/.build-commit`), startet den Host mit
+  Datenordner und Sheets und öffnet den Browser. Läuft der Host schon, öffnet
+  es nur die Seite.
 - **28.11.2026 (2):** Erster Test am echten Live: Sprünge kamen vor dem
   Takt, und der Zähler hing hinterher. Befehle an Live kommen ohne spürbare
   Latenz an, Remote-Geräte laufen synchron zur Host-Ansicht. Ursachen und Fixes:
