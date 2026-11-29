@@ -176,6 +176,8 @@ Auffälligkeiten im Ablauf:
 - Song 8 → Cut in a cappella „I have decided“ steht auch im Projekt
   (08.2-Locator).
 
+Notizen pro Section (Wunsch vom 28.11.2026): siehe [`section-notes.md`](section-notes.md).
+
 ## Umgesetzt (27.11.2026, noch nicht committet)
 
 1. **Sections-Spur:** Clips auf `Sections` (oder `+SECTIONS`) werden zu
