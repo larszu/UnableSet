@@ -230,7 +230,7 @@ Details: [PROTOCOL.md](packages/shared/PROTOCOL.md)
 
 **Cuen:** Song oder Section antippen → wird gequeued (gelb hervorgehoben) und
 springt je nach Jump-Modus an der nächsten Grenze — oder sofort per
-„⤳ Jetzt". Bei stehendem Transport positioniert ein Tap direkt.
+„⤳ Jetzt". Bei stehendem Transport positioniert ein Tap direkt (liegt am Songanfang ein Locator, zusätzlich über Lives Locator-Sprung); Play bzw. Continue startet dann genau diesen Song — der Host setzt das Ziel direkt vor dem Start noch einmal.
 
 **Sperren:** Schloss oben rechts macht das Gerät zur reinen Anzeige
 (Musiker-/Sänger-View).

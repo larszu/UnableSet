@@ -237,6 +237,31 @@ describe('OscAbletonBridge (Integration, UDP localhost)', () => {
     expect(simulator.positionBeats).toBeGreaterThan(48);
   });
 
+  it('bei stehendem Transport reißt eine verspätete Meldung den gesetzten Song nicht zurück', async () => {
+    const { bridge, simulator } = await setup();
+    await bridge.connect();
+    await waitForConnected(bridge);
+
+    bridge.setSongPosition(48);
+    await waitFor<void>((resolve) => {
+      const timer = setInterval(() => {
+        if (simulator.positionBeats === 48) {
+          clearInterval(timer);
+          resolve();
+        }
+      }, 20);
+    });
+    // Länger als das kurze Schutzfenster (500 ms) für laufenden Transport
+    await new Promise((resolve) => setTimeout(resolve, 700));
+
+    // Verspätete Antwort mit der alten Position (z. B. Nachfrage beim Stop)
+    (bridge as unknown as { onMessage(packet: unknown): void }).onMessage({
+      address: '/live/song/get/current_song_time',
+      args: [{ type: 'f', value: 10 }],
+    });
+    expect(bridge.getTransport().positionBeats).toBe(48);
+  });
+
   it('liest und steuert Mixer-Tracks', async () => {
     const { bridge, simulator } = await setup();
     await bridge.connect();

@@ -94,6 +94,15 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   private loopDismissedId: string | undefined;
   /** Wie oft der aktive Section-Loop schon zurückgesprungen ist. */
   private loopWraps = 0;
+  /**
+   * Ziel des letzten Sprungs bei stehendem Transport (Tap auf einen Song,
+   * STOP-Marker). Play/Continue fährt es vor dem Start erneut an: Sonst
+   * startet Live mit `continue_playing` dort, wo sein Playhead tatsächlich
+   * steht — und das ist nicht zwingend das Ziel (verlorenes UDP-Paket,
+   * überholte Positionsmeldung, Live hat den Sprung nicht übernommen).
+   */
+  private parked: { beats: number; entryId?: string } | null = null;
+  private wasPlaying = false;
 
   constructor(
     private readonly bridge: AbletonBridge,
@@ -260,6 +269,42 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     return true;
   }
 
+  /**
+   * Play/Continue aus dem Host (UI, Shortcuts, MIDI, OSC, Clock, AbleSet-
+   * Compat). Bei stehendem Transport erst den gecueten Song sicher
+   * anfahren, dann starten:
+   * - Steht noch ein Song in der Queue (Tap kam an, als der Host den
+   *   Transport noch für laufend hielt), wird jetzt gesprungen.
+   * - Sonst wird das Ziel des letzten Stopp-Sprungs erneut an Live gesendet.
+   * Bei laufendem Transport bleibt alles wie bisher (nur der Bridge-Befehl).
+   */
+  startPlayback(mode: 'play' | 'continue', timeSig: [number, number] = [4, 4]): void {
+    if (!this.bridge.getTransport().isPlaying) {
+      if (this.state.queued) this.executeQueuedJump(timeSig, 0, false);
+      else if (this.parked) this.reassertParked(this.parked);
+    }
+    if (mode === 'play') this.bridge.play();
+    else this.bridge.continuePlayback();
+  }
+
+  /** Der Playhead wurde bewusst woandershin gesetzt (z. B. Locator-Tap). */
+  forgetParkedPosition(): void {
+    this.parked = null;
+  }
+
+  private reassertParked(parked: { beats: number; entryId?: string }): void {
+    if (Math.abs(this.bridge.getTransport().positionBeats - parked.beats) > EPSILON) {
+      this.log(`Play: Playhead stand nicht am gecueten Song — setze erneut Beat ${parked.beats}`);
+    }
+    // Immer senden: Der lokale Stand der Bridge kann stimmen, während Lives
+    // Playhead woanders steht (Paket verloren). Ein doppeltes Setzen schadet nicht.
+    this.teleport(parked.beats);
+    if (parked.entryId && this.entryById(parked.entryId) && this.state.currentEntryId !== parked.entryId) {
+      this.state.currentEntryId = parked.entryId;
+      this.emitChanged();
+    }
+  }
+
   nextSong(timeSig: [number, number] = [4, 4]): void {
     const next = this.nextEntryAfter(this.currentOrPositionEntryId());
     if (next) this.queue(next.songId, next.entryId, undefined, timeSig);
@@ -318,6 +363,10 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     if (this.inTick) return; // setSongPosition emittiert synchron erneut
     this.inTick = true;
     try {
+      // Transport läuft an: das geparkte Ziel ist verbraucht
+      if (transport.isPlaying && !this.wasPlaying) this.parked = null;
+      this.wasPlaying = transport.isPlaying;
+
       const prev = this.prevPositionBeats;
       const now = transport.positionBeats;
       this.prevPositionBeats = now;
@@ -675,6 +724,8 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
         // Nächsten Song vorbereiten (Playhead ans Ziel, ohne zu starten)
         this.teleport(nextSong.startBeat);
         this.state.currentEntryId = next.entryId;
+        // Play startet genau diesen Song (Ziel wird vor dem Start erneut gesendet)
+        this.parked = { beats: nextSong.startBeat, entryId: next.entryId };
       }
       this.emitChanged();
       return;
@@ -699,8 +750,15 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   /**
    * @param phaseOffsetBeats Verschiebung des Ziels, damit das Raster beim
    *   Sprung nahtlos weiterläuft (nur bei laufendem Transport, siehe Tick).
+   * @param cueWhenStopped Bei stehendem Transport zusätzlich den Locator am
+   *   Ziel anspringen. Aus, wenn direkt danach gestartet wird — sonst könnte
+   *   Live den Locator-Sprung schon als quantisierten Sprung im Lauf sehen.
    */
-  private executeQueuedJump(timeSig: [number, number], phaseOffsetBeats = 0): void {
+  private executeQueuedJump(
+    timeSig: [number, number],
+    phaseOffsetBeats = 0,
+    cueWhenStopped = true,
+  ): void {
     const queued = this.state.queued;
     if (!queued) return;
     const song = this.songById(queued.songId);
@@ -717,11 +775,26 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     this.cancelLoopJump();
     this.armed = null;
     this.clearSectionLoop();
-    this.teleport(Math.max(0, target + phaseOffsetBeats));
+    const beats = Math.max(0, target + phaseOffsetBeats);
+    this.teleport(beats);
     if (queued.entryId) this.state.currentEntryId = queued.entryId;
     else {
       const match = this.playableEntries().find((candidate) => candidate.songId === song.id);
       if (match) this.state.currentEntryId = match.entryId;
+    }
+    if (!this.bridge.getTransport().isPlaying) {
+      this.parked = {
+        beats,
+        ...(this.state.currentEntryId ? { entryId: this.state.currentEntryId } : {}),
+      };
+      // Liegt am Ziel ein Locator, zusätzlich Lives eigenen Locator-Sprung
+      // auslösen: Bei stehendem Transport setzt Live damit Playhead und
+      // Start-Marker direkt (set/current_song_time bewegt die Einfügemarke
+      // nicht). Bei laufendem Transport würde Live quantisieren — dort nie.
+      const cue = cueWhenStopped ? this.cueAt(beats) : undefined;
+      if (cue) this.bridge.jumpToCuePoint(cue.index);
+    } else {
+      this.parked = null;
     }
     delete this.state.queued;
     this.emitChanged();

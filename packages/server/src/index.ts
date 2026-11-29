@@ -92,9 +92,9 @@ const oscRemote =
     ? new OscRemote(
         config.oscRemotePort,
         {
-          play: () => bridge.play(),
+          play: () => app.engine.startPlayback('play', timeSig()),
           stop: () => bridge.stop(),
-          continue: () => bridge.continuePlayback(),
+          continue: () => app.engine.startPlayback('continue', timeSig()),
           nextSong: () => app.engine.nextSong(timeSig()),
           prevSong: () => app.engine.prevSong(timeSig()),
           jumpNow: () => app.engine.jumpNow(timeSig()),

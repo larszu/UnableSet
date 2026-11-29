@@ -217,13 +217,13 @@ export function createHostApp(options: HostAppOptions): HostApp {
     (action) => {
       switch (action) {
         case 'play':
-          bridge.play();
+          engine.startPlayback('play', store.getTransport().timeSig);
           break;
         case 'stop':
           bridge.stop();
           break;
         case 'continue':
-          bridge.continuePlayback();
+          engine.startPlayback('continue', store.getTransport().timeSig);
           break;
         case 'nextSong':
           engine.nextSong(store.getTransport().timeSig);
@@ -244,13 +244,13 @@ export function createHostApp(options: HostAppOptions): HostApp {
   const remoteAction = (action: string) => {
     switch (action) {
       case 'play':
-        bridge.play();
+        engine.startPlayback('play', store.getTransport().timeSig);
         break;
       case 'stop':
         bridge.stop();
         break;
       case 'continue':
-        bridge.continuePlayback();
+        engine.startPlayback('continue', store.getTransport().timeSig);
         break;
       case 'nextSong':
         engine.nextSong(store.getTransport().timeSig);
@@ -368,15 +368,17 @@ export function createHostApp(options: HostAppOptions): HostApp {
       case 'command':
         switch (message.command.action) {
           case 'play':
-            bridge.play();
+            engine.startPlayback('play', timeSig());
             break;
           case 'stop':
             bridge.stop();
             break;
           case 'continue':
-            bridge.continuePlayback();
+            engine.startPlayback('continue', timeSig());
             break;
           case 'jumpToLocator':
+            // Bewusst woandershin — Play soll nicht zum zuletzt gecueten Song zurück
+            engine.forgetParkedPosition();
             bridge.jumpToCuePoint(message.command.locatorIndex);
             break;
         }

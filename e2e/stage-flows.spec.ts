@@ -50,6 +50,27 @@ test('Queue bei stehendem Transport springt sofort', async ({ page }) => {
   await expect(page.getByTestId('current-song-title')).toHaveText(/Herzschlag/);
 });
 
+test('Tap bei stehendem Transport, dann Play: getappter Song läuft von vorn', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('btn-stop').click();
+  await expect(page.getByText('STOPPED')).toBeVisible();
+
+  await page.getByTestId('tab-setlist').click();
+  await page.getByTestId('entry-queue-0').click(); // Neonlicht (startBeat 0)
+  await page.getByTestId('entry-queue-2').click(); // Herzschlag (startBeat 288)
+
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Herzschlag/);
+  await page.getByTestId('btn-play').click();
+  await expect(page.getByText('PLAYING')).toBeVisible();
+
+  // Läuft im getappten Song, am Anfang — nicht an der alten Position
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Herzschlag/);
+  await expect(page.getByTestId('bar-beat')).toHaveText(/^[1-3]\.\d$/);
+  await page.getByTestId('btn-stop').click();
+  await expect(page.getByText('STOPPED')).toBeVisible();
+});
+
 test('Queue bei laufendem Playback: Banner + sofortiger Sprung per Button', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('btn-play').click();

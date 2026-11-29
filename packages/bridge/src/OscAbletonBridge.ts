@@ -51,6 +51,14 @@ interface PendingRequest {
 
 /** Schutzfenster nach einem Positions-Sprung: veraltete Antworten verwerfen. */
 const POSITION_PIN_MS = 500;
+/**
+ * Bei stehendem Transport bewegt sich der Playhead nicht von selbst — das
+ * Schutzfenster darf länger sein. Sonst kann eine verspätete Antwort (z. B.
+ * auf das Nachfragen beim Stop) den gerade gesetzten Song in der UI wieder
+ * auf die alte Position zurückreißen. Läuft der Transport an, gilt wieder
+ * das kurze Fenster.
+ */
+const POSITION_PIN_STOPPED_MS = 1500;
 /** Innerhalb des Schutzfensters gelten nur Positionen nahe dem Ziel als gültig. */
 const POSITION_PIN_TOLERANCE_BEATS = 2;
 /** Kleine Rücksprünge bei laufendem Playback = überholte UDP-Pakete. */
@@ -88,7 +96,7 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private positionTimer: NodeJS.Timeout | null = null;
   private positionPinBeats: number | null = null;
-  private positionPinUntil = 0;
+  private positionPinSetAt = 0;
   private readonly pending = new Map<string, PendingRequest[]>();
 
   constructor(options: OscAbletonBridgeOptions = {}) {
@@ -219,7 +227,7 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
     // Noch unterwegs befindliche Poll-Antworten tragen die ALTE Position und
     // würden den Playhead kurz zurückreißen — kurzes Schutzfenster setzen.
     this.positionPinBeats = beats;
-    this.positionPinUntil = Date.now() + POSITION_PIN_MS;
+    this.positionPinSetAt = Date.now();
     this.emitTransport();
     this.send(OSC_ADDR.song.getCurrentSongTime);
   }
@@ -555,7 +563,8 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
    */
   private isStalePosition(beats: number): boolean {
     if (this.positionPinBeats !== null) {
-      if (Date.now() < this.positionPinUntil) {
+      const pinMs = this.transport.isPlaying ? POSITION_PIN_MS : POSITION_PIN_STOPPED_MS;
+      if (Date.now() < this.positionPinSetAt + pinMs) {
         if (Math.abs(beats - this.positionPinBeats) > POSITION_PIN_TOLERANCE_BEATS) return true;
       } else {
         this.positionPinBeats = null;

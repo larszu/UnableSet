@@ -204,7 +204,7 @@ export class AblesetCompatServer {
     // --- Transport ---
     switch (address) {
       case '/global/play':
-        this.bridge.play();
+        this.engine.startPlayback('play', timeSig);
         return;
       case '/global/pause':
       case '/global/stop':

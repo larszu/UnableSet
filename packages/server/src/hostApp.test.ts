@@ -182,6 +182,40 @@ describe('HostApp (WebSocket-Roundtrip)', () => {
     expect(bridge.actions).toContain('pos:64');
   });
 
+  it('Tap bei stehendem Transport, dann Play: startet den getappten Song', async () => {
+    const { port, bridge } = await setup();
+    const client = await connectClient(port);
+    clients.push(client.socket);
+
+    bridge.emit('songLength', 128);
+    bridge.emit('cuePoints', bridge.cuePoints);
+    await client.next((m) => m.type === 'songs');
+
+    // Gestoppt mitten im Intro
+    bridge.transport = { ...bridge.transport, isPlaying: false, positionBeats: 10 };
+    bridge.emit('transport', bridge.getTransport());
+
+    client.socket.send(
+      serializeMessage({ type: 'queue', songId: 'outro@64', entryId: 'default-1-outro@64' }),
+    );
+    await client.next(
+      (m) => m.type === 'engine' && m.engine.currentEntryId === 'default-1-outro@64',
+    );
+
+    // Lives Playhead steht wieder an der alten Stelle (Sprung nicht übernommen)
+    bridge.transport = { ...bridge.transport, positionBeats: 10 };
+    bridge.emit('transport', bridge.getTransport());
+    bridge.actions = [];
+
+    client.socket.send(serializeMessage({ type: 'command', command: { action: 'play' } }));
+    client.socket.send(serializeMessage({ type: 'ping', id: 2, sentAt: 2 }));
+    await client.next((m) => m.type === 'pong' && m.id === 2);
+
+    // Vor dem Start wird das Ziel erneut gesetzt — Play beginnt am Outro
+    expect(bridge.actions).toEqual(['pos:64', 'play']);
+    expect(bridge.transport.positionBeats).toBe(64);
+  });
+
   it('Mixer-Kommandos erreichen die Bridge', async () => {
     const { port, bridge } = await setup();
     const client = await connectClient(port);

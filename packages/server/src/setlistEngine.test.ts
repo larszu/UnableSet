@@ -77,6 +77,86 @@ describe('SetlistEngine', () => {
       expect(engine.getState().currentEntryId).toBe('e-c');
     });
 
+    describe('Tap bei stehendem Transport, dann Play', () => {
+      it('Play startet den getappten Song, auch wenn Lives Playhead zurückgesprungen ist', () => {
+        tick(10, false); // gestoppt mitten in Song A
+        engine.queue('c', 'e-c');
+        expect(bridge.actions).toContain('pos:80');
+
+        // Live hat den Sprung nicht übernommen / verspätete Meldung: alte Position
+        tick(10, false);
+        bridge.actions = [];
+
+        engine.startPlayback('play');
+        // Erst das Ziel erneut setzen, dann starten
+        expect(bridge.actions).toEqual(['pos:80', 'play']);
+        expect(bridge.transport.positionBeats).toBe(80);
+        expect(engine.getState().currentEntryId).toBe('e-c');
+      });
+
+      it('Continue (Leertaste) startet ebenfalls am getappten Song', () => {
+        tick(10, false);
+        engine.queue('c', 'e-c');
+        tick(10, false);
+        bridge.actions = [];
+
+        engine.startPlayback('continue');
+        expect(bridge.actions).toEqual(['pos:80', 'continue']);
+      });
+
+      it('Tap während der Host den Transport noch für laufend hält: Play springt erst, dann Start', () => {
+        tick(10, true);
+        engine.queue('c', 'e-c'); // landet nur in der Queue
+        expect(engine.getState().queued?.songId).toBe('c');
+        tick(10, false); // Stop kommt bei der Bridge an
+        bridge.actions = [];
+
+        engine.startPlayback('play');
+        expect(bridge.actions).toEqual(['pos:80', 'play']);
+        expect(engine.getState().queued).toBeUndefined();
+        expect(engine.getState().currentEntryId).toBe('e-c');
+      });
+
+      it('Locator am Ziel: bei stehendem Transport zusätzlich Lives Locator-Sprung', () => {
+        bridge.cuePoints = [
+          { name: 'A', timeBeats: 0, index: 0 },
+          { name: 'C', timeBeats: 80, index: 2 },
+        ];
+        engine.queue('c', 'e-c');
+        expect(bridge.actions).toEqual(['pos:80', 'jump:2']);
+
+        // Direkt vor dem Start kein Locator-Sprung (Live könnte ihn quantisieren)
+        bridge.actions = [];
+        engine.startPlayback('play');
+        expect(bridge.actions).toEqual(['pos:80', 'play']);
+      });
+
+      it('laufender Transport: Play sendet nur den Bridge-Befehl', () => {
+        tick(10, true);
+        engine.startPlayback('play');
+        expect(bridge.actions).toEqual(['play']);
+      });
+
+      it('nach dem Anlaufen ist das Ziel verbraucht: erneutes Stop/Play setzt nicht zurück', () => {
+        engine.queue('c', 'e-c');
+        engine.startPlayback('play');
+        tick(80.2, true);
+        tick(90, true);
+        tick(90, false);
+        bridge.actions = [];
+        engine.startPlayback('play');
+        expect(bridge.actions).toEqual(['play']);
+      });
+
+      it('Locator-Tap verwirft das Ziel', () => {
+        engine.queue('c', 'e-c');
+        engine.forgetParkedPosition();
+        bridge.actions = [];
+        engine.startPlayback('play');
+        expect(bridge.actions).toEqual(['play']);
+      });
+    });
+
     it('quantized: springt an der nächsten Taktgrenze', () => {
       tick(5.0);
       engine.queue('c', 'e-c');
