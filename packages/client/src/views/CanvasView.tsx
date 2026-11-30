@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import { parseOscLine, type RemoteActionName } from '@unableset/shared';
-import { selectSongById, useAppStore } from '../store.js';
+import { selectNextSongEntry, selectSongById, useAppStore } from '../store.js';
 import { send } from '../ws.js';
 import { Button, IconButton, LabeledTextarea } from '../components/ui.js';
 import { runScript } from '../canvas/scriptRunner.js';
@@ -235,10 +235,7 @@ function DisplayWidget({ widget }: { widget: CanvasWidget }) {
       text = song?.title ?? '–';
       break;
     case 'next': {
-      const setlist = state.setlists.find((s) => s.id === state.activeSetlistId);
-      const index = setlist?.entries.findIndex((e) => e.entryId === state.engine.currentEntryId) ?? -1;
-      const next = setlist?.entries[index + 1];
-      text = next ? (state.songs.find((s) => s.id === next.songId)?.title ?? '–') : '–';
+      text = selectNextSongEntry(state, state.engine.currentEntryId)?.song.title ?? '–';
       break;
     }
     case 'barbeat':

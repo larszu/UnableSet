@@ -6,8 +6,8 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { autoSheetFile, oscMessagesToText, parseOscLines } from '@unableset/shared';
-import type { Setlist, SetlistEntry, Song } from '@unableset/shared';
+import { autoSheetFile, isProgramEntry, oscMessagesToText, parseOscLines } from '@unableset/shared';
+import type { ProgramSetlistEntry, Setlist, SetlistEntry, Song, SongSetlistEntry } from '@unableset/shared';
 import {
   resolveEntry,
   selectActiveSetlist,
@@ -17,6 +17,7 @@ import { send } from '../ws.js';
 import { formatBeatsAsDuration } from '../format.js';
 import { TransportControls } from '../components/TransportControls.js';
 import { IconButton, LabeledTextarea, ToggleChip } from '../components/ui.js';
+import { SetlistImportPanel } from './SetlistImport.js';
 
 const COLOR_PALETTE = ['#f87171', '#fbbf24', '#34d399', '#38bdf8', '#a78bfa', '#f472b6'];
 
@@ -60,7 +61,6 @@ function SetlistPicker() {
   const editing = useAppStore((s) => s.setlistEditing);
   const setEditing = useAppStore((s) => s.setSetlistEditing);
   const [importOpen, setImportOpen] = useState(false);
-  const [importText, setImportText] = useState('');
 
   if (locked) return null;
 
@@ -142,41 +142,7 @@ function SetlistPicker() {
           </button>
         ) : null}
       </div>
-      {importOpen ? (
-        <div className="w-full">
-          <textarea
-            value={importText}
-            onChange={(event) => setImportText(event.target.value)}
-            placeholder={'# Set 1\nSongtitel 1\nSongtitel 2\n# Set 2\n…'}
-            className="h-32 w-full rounded-lg border border-stage-border bg-stage-surface-2 p-3 font-mono text-sm"
-          />
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="min-h-11 rounded-lg border border-stage-accent bg-stage-accent/15 px-4 text-sm font-semibold text-stage-accent"
-              onClick={() => {
-                const name = prompt('Name der importierten Setlist:', 'Import');
-                if (name) {
-                  // CSV (BandHelper-Export) wird an Kommas/Headern erkannt
-                  const isCsv = /,|;/.test(importText.split('\n')[0] ?? '');
-                  send(
-                    isCsv
-                      ? { type: 'setlistImportCsv', name, csv: importText }
-                      : { type: 'setlistImportText', name, text: importText },
-                  );
-                  setImportOpen(false);
-                  setImportText('');
-                }
-              }}
-            >
-              Import als neue Setlist
-            </button>
-            <span className="self-center text-xs text-stage-muted">
-              Plaintext (eine Zeile = ein Song) oder CSV (BandHelper-Export, Titel-Spalte)
-            </span>
-          </div>
-        </div>
-      ) : null}
+      {importOpen ? <SetlistImportPanel onDone={() => setImportOpen(false)} /> : null}
     </div>
   );
 }
@@ -190,6 +156,7 @@ function EntryList({ setlist }: { setlist: Setlist }) {
   const engine = useAppStore((s) => s.engine);
   const locked = useAppStore((s) => s.locked);
   const state = useAppStore((s) => s);
+  const canEdit = useCanEditSetlist();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const dragIndexRef = useRef<number | null>(null);
 
@@ -245,6 +212,26 @@ function EntryList({ setlist }: { setlist: Setlist }) {
             · {setlist.entries.length} Einträge · {formatBeatsAsDuration(totalBeats, bpm)}
           </span>
         </h2>
+        {canEdit ? (
+          <button
+            type="button"
+            data-testid="add-program"
+            onClick={() => {
+              const entryId = newEntryId('program');
+              const entry: ProgramSetlistEntry = { entryId, kind: 'program', title: 'PROGRAMMPUNKT' };
+              // Hinter dem aktuellen Eintrag einfügen, sonst ans Ende
+              const index = setlist.entries.findIndex((candidate) => candidate.entryId === engine.currentEntryId);
+              updateSetlist((entries) => {
+                entries.splice(index >= 0 ? index + 1 : entries.length, 0, entry);
+                return entries;
+              });
+              setExpandedId(entryId);
+            }}
+            className="min-h-11 rounded-lg border border-stage-warn/50 bg-stage-warn/10 px-3 text-sm text-stage-warn hover:bg-stage-warn/20"
+          >
+            + Programmpunkt
+          </button>
+        ) : null}
         {!locked ? (
           <button
             type="button"
@@ -277,6 +264,20 @@ function EntryList({ setlist }: { setlist: Setlist }) {
                     </span>
                   </p>
                 ) : null}
+                {isProgramEntry(entry) ? (
+                  <ProgramEntryRow
+                    entry={entry}
+                    index={index}
+                    played={played}
+                    expanded={expandedId === entry.entryId}
+                    onToggleExpand={() =>
+                      setExpandedId(expandedId === entry.entryId ? null : entry.entryId)
+                    }
+                    onMove={moveEntry}
+                    onUpdate={updateSetlist}
+                    dragIndexRef={dragIndexRef}
+                  />
+                ) : (
                 <EntryRow
                   entry={entry}
                   song={song}
@@ -290,6 +291,7 @@ function EntryList({ setlist }: { setlist: Setlist }) {
                   onUpdate={updateSetlist}
                   dragIndexRef={dragIndexRef}
                 />
+                )}
               </li>
             );
           })}
@@ -310,7 +312,7 @@ function EntryRow({
   onUpdate,
   dragIndexRef,
 }: {
-  entry: SetlistEntry;
+  entry: SongSetlistEntry;
   song: Song | undefined;
   index: number;
   played: boolean;
@@ -330,10 +332,12 @@ function EntryRow({
   const isQueued = engine.queued?.entryId === entry.entryId ||
     (engine.queued && !engine.queued.entryId && engine.queued.songId === entry.songId);
 
-  const patchEntry = (patch: Partial<SetlistEntry>) => {
+  const patchEntry = (patch: Partial<SongSetlistEntry>) => {
     onUpdate((entries) =>
       entries.map((candidate) =>
-        candidate.entryId === entry.entryId ? { ...candidate, ...patch } : candidate,
+        candidate.entryId === entry.entryId && !isProgramEntry(candidate)
+          ? { ...candidate, ...patch }
+          : candidate,
       ),
     );
   };
@@ -414,6 +418,23 @@ function EntryRow({
           </p>
           {song.description ? (
             <p className="truncate text-xs text-stage-muted">{song.description}</p>
+          ) : null}
+          {song.musicalKey || song.ending || song.notes ? (
+            <p className="truncate text-xs" data-testid={`entry-info-${index}`}>
+              {song.musicalKey ? (
+                <span className="mr-2 font-bold text-stage-accent">{song.musicalKey}</span>
+              ) : null}
+              {song.ending ? (
+                <span className="mr-2">
+                  <span className="font-bold text-stage-warn">ENDING:</span> {song.ending}
+                </span>
+              ) : null}
+              {song.notes ? (
+                <span className="text-stage-muted" title={song.notes}>
+                  {song.notes}
+                </span>
+              ) : null}
+            </p>
           ) : null}
         </button>
         <span className="font-mono text-sm text-stage-muted tabular-nums">
@@ -499,7 +520,7 @@ function EntryRow({
           </div>
           <label className="block text-sm">
             <span className="text-xs uppercase tracking-wider text-stage-muted">
-              Danach (nächster Programmpunkt)
+              Danach (leer = Text des folgenden Programmpunkts)
             </span>
             <input
               defaultValue={song.afterwards ?? ''}
@@ -572,6 +593,151 @@ function EntryRow({
               onClick={() =>
                 onUpdate((entries) => entries.filter((e) => e.entryId !== entry.entryId))
               }
+              className="ml-auto min-h-10 rounded-lg border border-stage-danger/40 px-3 text-sm text-stage-danger hover:bg-stage-danger/10"
+            >
+              Aus Setlist entfernen
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Programmpunkt (Begrüßung, Predigt …): nie spielbar, Tap wählt nur aus
+// ---------------------------------------------------------------------------
+
+function ProgramEntryRow({
+  entry,
+  index,
+  played,
+  expanded,
+  onToggleExpand,
+  onMove,
+  onUpdate,
+  dragIndexRef,
+}: {
+  entry: ProgramSetlistEntry;
+  index: number;
+  played: boolean;
+  expanded: boolean;
+  onToggleExpand: () => void;
+  onMove: (from: number, to: number) => void;
+  onUpdate: (mutate: (entries: SetlistEntry[]) => SetlistEntry[]) => void;
+  dragIndexRef: React.MutableRefObject<number | null>;
+}) {
+  const engine = useAppStore((s) => s.engine);
+  const locked = useAppStore((s) => s.locked);
+  const isPlaying = useAppStore((s) => s.transport.isPlaying);
+  const canEdit = useCanEditSetlist();
+  const isCurrent = engine.currentEntryId === entry.entryId;
+
+  const patchProgram = (patch: Partial<Pick<ProgramSetlistEntry, 'title' | 'notes'>>) => {
+    onUpdate((entries) =>
+      entries.map((candidate) => {
+        if (candidate.entryId !== entry.entryId || !isProgramEntry(candidate)) return candidate;
+        const next: ProgramSetlistEntry = { ...candidate, ...patch };
+        if (!next.notes) delete next.notes;
+        return next;
+      }),
+    );
+  };
+
+  return (
+    <div
+      draggable={canEdit}
+      data-testid={`entry-${index}`}
+      data-kind="program"
+      onDragStart={() => {
+        dragIndexRef.current = index;
+      }}
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={() => {
+        if (canEdit && dragIndexRef.current !== null) onMove(dragIndexRef.current, index);
+        dragIndexRef.current = null;
+      }}
+      className={`rounded-xl border-2 border-dashed transition-colors ${
+        isCurrent ? 'border-stage-warn bg-stage-warn/15' : 'border-stage-border bg-stage-surface-2/60'
+      } ${played ? 'opacity-60' : ''}`}
+    >
+      <div className="flex min-h-12 items-center gap-2 px-3 py-2">
+        {canEdit ? (
+          <span className="cursor-grab select-none text-stage-muted" title="Ziehen zum Sortieren">
+            ⠿
+          </span>
+        ) : null}
+        <button
+          type="button"
+          data-testid={`entry-queue-${index}`}
+          disabled={locked}
+          onClick={() => send({ type: 'selectEntry', entryId: entry.entryId })}
+          className="min-w-0 flex-1 text-left"
+          title={
+            isPlaying
+              ? 'Programmpunkt — kein Playback, wählbar bei Stop'
+              : 'Auswählen (bewegt Live nicht) — Play startet den nächsten Song'
+          }
+        >
+          <p className="text-base font-semibold">
+            <span className="mr-2 font-mono text-stage-muted">{index + 1}</span>
+            {played ? <span className="mr-1 text-stage-ok">✓</span> : null}
+            <span className="mr-2 rounded bg-stage-warn/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-stage-warn">
+              PROGRAMM
+            </span>
+            <span data-testid={`program-title-${index}`}>{entry.title || 'Programmpunkt'}</span>
+          </p>
+          {entry.notes ? (
+            <p className="whitespace-pre-line text-sm text-stage-muted" data-testid={`program-notes-${index}`}>
+              {entry.notes}
+            </p>
+          ) : null}
+        </button>
+        <span className="font-mono text-sm text-stage-muted">–</span>
+        {canEdit ? (
+          <div className="flex items-center gap-1">
+            <IconButton label="↑" ariaLabel="Nach oben verschieben" onClick={() => onMove(index, index - 1)} testId={`entry-up-${index}`} />
+            <IconButton label="↓" ariaLabel="Nach unten verschieben" onClick={() => onMove(index, index + 1)} testId={`entry-down-${index}`} />
+            <IconButton
+              label={expanded ? '▾' : '✎'}
+              ariaLabel={expanded ? 'Editor schließen' : 'Programmpunkt bearbeiten'}
+              onClick={onToggleExpand}
+              testId={`entry-edit-${index}`}
+            />
+          </div>
+        ) : null}
+      </div>
+
+      {expanded && canEdit ? (
+        <div className="space-y-3 border-t border-stage-border px-4 py-3" data-testid={`entry-editor-${index}`}>
+          <label className="block text-sm">
+            <span className="text-xs uppercase tracking-wider text-stage-muted">Titel</span>
+            <input
+              defaultValue={entry.title}
+              data-testid={`program-title-input-${index}`}
+              placeholder="z. B. BEGRÜSSUNG"
+              onBlur={(event) => patchProgram({ title: event.target.value.trim() })}
+              className="mt-1 w-full rounded-lg border border-stage-border bg-stage-surface-2 p-2 text-base sm:text-sm"
+            />
+          </label>
+          <LabeledTextarea
+            label="Notizen"
+            defaultValue={entry.notes ?? ''}
+            onCommit={(value) => patchProgram({ notes: value.trim() })}
+          />
+          <p className="text-xs text-stage-muted">
+            Programmpunkte haben kein Playback: Sie stoppen nichts und starten nichts. Ein Stopp davor
+            kommt vom Song (STOP). Stand die Wiedergabe hier, startet Play den nächsten Song.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <ToggleChip
+              label="Erledigt ✓"
+              active={played}
+              onClick={() => send({ type: 'markPlayed', entryId: entry.entryId, played: !played })}
+            />
+            <button
+              type="button"
+              onClick={() => onUpdate((entries) => entries.filter((e) => e.entryId !== entry.entryId))}
               className="ml-auto min-h-10 rounded-lg border border-stage-danger/40 px-3 text-sm text-stage-danger hover:bg-stage-danger/10"
             >
               Aus Setlist entfernen

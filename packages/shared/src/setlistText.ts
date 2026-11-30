@@ -1,9 +1,12 @@
 /**
  * Plaintext-Import/-Export von Setlists: eine Zeile = ein Song.
- * Zeilen mit führendem `#` sind Set-Trenner (z. B. `# Set 2`).
+ * Zeilen mit führendem `#` sind Set-Trenner (z. B. `# Set 2`), Zeilen mit
+ * führendem `!` Programmpunkte ohne Playback (`! BEGRÜSSUNG – Notizen`).
  */
 
-import type { Setlist, SetlistEntry, Song } from './types.js';
+import { splitProgramText } from './csvImport.js';
+import { isProgramEntry, programEntryText } from './types.js';
+import type { ProgramSetlistEntry, Setlist, SetlistEntry, Song } from './types.js';
 
 export function setlistToText(setlist: Setlist, songs: Song[]): string {
   const byId = new Map(songs.map((song) => [song.id, song]));
@@ -13,6 +16,11 @@ export function setlistToText(setlist: Setlist, songs: Song[]): string {
     if (entry.setGroup !== lastGroup) {
       if (entry.setGroup) lines.push(`# ${entry.setGroup}`);
       lastGroup = entry.setGroup;
+    }
+    if (isProgramEntry(entry)) {
+      // Zeilenumbrüche in Notizen würden die Zeile zerreißen
+      lines.push(`! ${programEntryText(entry).replace(/\s*\r?\n\s*/g, ' ')}`);
+      continue;
     }
     const title = entry.overrides?.title ?? byId.get(entry.songId)?.title ?? entry.songId;
     lines.push(title);
@@ -42,6 +50,20 @@ export function setlistFromText(text: string, songs: Song[]): SetlistTextImportR
     if (line.length === 0) continue;
     if (line.startsWith('#')) {
       currentGroup = line.replace(/^#+\s*/, '').trim() || undefined;
+      continue;
+    }
+    if (line.startsWith('!')) {
+      const { title, notes } = splitProgramText(line.replace(/^!+\s*/, ''));
+      if (!title) continue;
+      const entry: ProgramSetlistEntry = {
+        entryId: `imp-${counter}-program`,
+        kind: 'program',
+        title,
+        ...(notes ? { notes } : {}),
+      };
+      if (currentGroup !== undefined) entry.setGroup = currentGroup;
+      entries.push(entry);
+      counter += 1;
       continue;
     }
     const song = byTitle.get(line.toLowerCase());

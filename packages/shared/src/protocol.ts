@@ -6,6 +6,7 @@
  * Kommandos, der Host broadcastet jeden State-Change an alle Clients.
  */
 
+import type { ImportResolutions } from './csvImport.js';
 import type {
   BridgeStatus,
   ClockRule,
@@ -43,6 +44,8 @@ export type ClientMessage =
   | { type: 'refreshLocators' }
   // --- Queue & Jumps (M2) ---
   | { type: 'queue'; songId: SongId; entryId?: string; sectionId?: string }
+  /** Eintrag auswählen ohne Sprung (Programmpunkt bei stehendem Transport). */
+  | { type: 'selectEntry'; entryId: string }
   | { type: 'clearQueue' }
   /** Gequeueten Sprung sofort ausführen (ohne auf die Quantisierung zu warten). */
   | { type: 'jumpNow' }
@@ -72,7 +75,13 @@ export type ClientMessage =
   // --- Lyrics aus MIDI-Clips (M4) ---
   | { type: 'refreshLyrics' }
   // --- BandHelper-/CSV-Import (M8) ---
-  | { type: 'setlistImportCsv'; name: string; csv: string }
+  | {
+      type: 'setlistImportCsv';
+      name: string;
+      csv: string;
+      /** Entscheidungen aus dem Import-Dialog (Schlüssel = Zeile im Import-Plan). */
+      resolutions?: ImportResolutions;
+    }
   // --- Multi-File-Projekte (M8) ---
   | { type: 'projectOpen'; path: string }
   // --- Sheets (PDF-Charts) ---
@@ -111,6 +120,7 @@ const CLIENT_MESSAGE_TYPES = new Set([
   'command',
   'refreshLocators',
   'queue',
+  'selectEntry',
   'clearQueue',
   'jumpNow',
   'nextSong',

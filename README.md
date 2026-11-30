@@ -49,7 +49,11 @@ Setlist — **ohne die Live-Session anzufassen** und **ohne Internetverbindung**
   automatisch erkannt; optionale Spalten `Tonart`, `Ending`, `Notizen`,
   `Danach`, `Sheet` und `Stop` (ja = am Songende anhalten) landen als
   Overrides am Setlist-Eintrag — so kommt ein
-  Gottesdienst-Ablauf in die Setlist); **Multi-File-Projekte** (Live-Datei pro Song, direkt
+  Gottesdienst-Ablauf in die Setlist). Ablauf-Tabellen mit `PROGRAMM`/
+  `SONGTITEL`/`TONART`/`ARRANGEMENT` (Google-Doc, CSV oder Copy & Paste)
+  ergeben **Programmpunkte** (Begrüßung, Predigt …) als eigene, nicht
+  spielbare Zeilen, `ENDING:` wird aus dem Arrangement gelöst, „A + B" ergibt
+  einen Eintrag pro Locator; unsichere Titel werden vor dem Anlegen bestätigt; **Multi-File-Projekte** (Live-Datei pro Song, direkt
   aus der App öffnen)
 - **OSC-Out-Feed** an Floor-Displays/Licht/Video (herstellerneutral) +
   `oscOnEnter`-Befehle pro Song (z. B. Licht-Preset beim Songstart)

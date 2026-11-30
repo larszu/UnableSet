@@ -29,9 +29,10 @@ Snapshot.
 | `command` | `command: TransportCommand` | Play / Stop / Continue / `jumpToLocator` |
 | `refreshLocators` | – | Cue Points neu aus Live lesen |
 | `queue` | `songId`, `entryId?`, `sectionId?` | Song/Section cuen; bei stehendem Transport sofortiger Sprung |
+| `selectEntry` | `entryId` | Programmpunkt auswählen (nur bei Stop, bewegt Live nicht); Play startet danach den nächsten Song |
 | `clearQueue` | – | Queue verwerfen |
 | `jumpNow` | – | Gequeueten Sprung sofort ausführen (Safe Mode blockiert bei Playback) |
-| `nextSong` / `prevSong` | – | Nächsten/vorherigen Setlist-Eintrag cuen |
+| `nextSong` / `prevSong` | – | Nächsten/vorherigen Song-Eintrag cuen (Programmpunkte werden übersprungen) |
 | `setJumpMode` | `mode: JumpMode` | quantized / endOfSection / endOfSong / dynamic / manual |
 | `setSafeMode` | `enabled` | Safe Mode an/aus |
 | `setPreRoll` | `bars` | Pre-Roll (Count-in) für Section-Sprünge, 0–8 Takte |
@@ -42,7 +43,7 @@ Snapshot.
 | `setlistCreate` | `name`, `copyFromId?` | Neue Setlist (optional als Kopie) |
 | `setlistDelete` | `setlistId` | Setlist löschen (`default` nicht löschbar) |
 | `setlistActivate` | `setlistId` | Aktive Setlist wechseln |
-| `setlistImportText` | `name`, `text` | Plaintext-Import (eine Zeile = ein Song, `# Set` als Trenner) |
+| `setlistImportText` | `name`, `text` | Plaintext-Import (eine Zeile = ein Song, `# Set` als Trenner, `! Titel – Notizen` = Programmpunkt) |
 | `mixerRefresh` | – | Tracks neu aus Live lesen |
 | `mixerSet` | `trackIndex`, `field`, `value` | `volume` (0..1) / `mute` / `solo` |
 | `clockRulesUpdate` | `rules: ClockRule[]` | Uhrzeit-Aktionen ersetzen |
@@ -50,11 +51,20 @@ Snapshot.
 | `midiLearnStart` | `action` | Learn-Modus starten (nächstes MIDI-Event wird gemappt) |
 | `midiLearnCancel` | – | Learn-Modus abbrechen |
 | `midiMappingDelete` | `index` | MIDI-Mapping entfernen |
-| `setlistImportCsv` | `name`, `csv` | Import aus CSV/BandHelper-Export (Titel-Spalte) |
+| `setlistImportCsv` | `name`, `csv`, `resolutions?` | Import aus CSV/BandHelper-Export oder Ablauf-Tabelle (`PROGRAMM`/`SONGTITEL`/`TONART`/`ARRANGEMENT`). `resolutions` = Entscheidungen für unsichere Zeilen (Schlüssel = Zeile in `planSetlistImport`): `{action:'songs', songIds}` / `{action:'program'}` / `{action:'skip'}`. Unentschiedene Zeilen werden markierte Programmpunkte, nie still verworfen |
 | `projectOpen` | `path` | Registrierte Live-Projektdatei öffnen (Multi-File) |
 | `refreshSheets` | – | Sheets-Ordner neu einlesen (sonst automatisch per Datei-Watcher) |
 | `sendOsc` | `message: OscMessage` | Canvas: OSC an die Out-Ziele senden |
 | `sharedSet` | `key`, `value` | Canvas: geteilten Script-Wert setzen |
+
+### Setlist-Einträge
+
+`SetlistEntry.kind` ist `'song'` (Standard, fehlt in alten Setlists) oder
+`'program'`. Programmpunkte (`{ entryId, kind: 'program', title, notes? }`)
+haben keinen `songId`, sind nie spielbar, nie Sprung- oder Autoplay-Ziel und
+zählen nicht zur Dauer. Nach einem `STOP` vor einem Programmpunkt steht
+`engine.currentEntryId` auf dem Programmpunkt, Lives Playhead schon am
+nächsten Song; Play/Continue startet diesen Song.
 
 ### Host → Client
 

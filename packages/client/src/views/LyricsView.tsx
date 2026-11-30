@@ -73,7 +73,7 @@ export function LyricsView() {
       setlist: {
         ...setlist,
         entries: setlist.entries.map((entry) =>
-          entry.entryId === currentEntry.entryId
+          entry.entryId === currentEntry.entryId && entry.kind !== 'program'
             ? { ...entry, overrides: { ...entry.overrides, lyrics: text } }
             : entry,
         ),

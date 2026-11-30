@@ -4,7 +4,10 @@
  * ein In-Memory-Fake (Mocks sind nur in Tests erlaubt).
  */
 
+import { promises as fs } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import {
@@ -214,6 +217,93 @@ describe('HostApp (WebSocket-Roundtrip)', () => {
     // Vor dem Start wird das Ziel erneut gesetzt — Play beginnt am Outro
     expect(bridge.actions).toEqual(['pos:64', 'play']);
     expect(bridge.transport.positionBeats).toBe(64);
+  });
+
+  it('Ablauf-Import mit Programmpunkt: Stopp, Anzeige am Programmpunkt, Play startet den nächsten Song', async () => {
+    const { port, bridge } = await setup();
+    const client = await connectClient(port);
+    clients.push(client.socket);
+    bridge.emit('songLength', 128);
+    bridge.emit('cuePoints', bridge.cuePoints);
+    await client.next((m) => m.type === 'songs');
+
+    const csv = 'PROGRAMM\tSONGTITEL\tARRANGEMENT\nSong 1\tIntro\tENDING: Big Ending\nBEGRÜSSUNG\t\temotional begleiten\nSong 2\tOutro\t';
+    client.socket.send(serializeMessage({ type: 'setlistImportCsv', name: 'Heiligabend', csv }));
+    const update = await client.next(
+      (m) => m.type === 'setlists' && m.setlists.some((setlist) => setlist.name === 'Heiligabend'),
+    );
+    if (update.type !== 'setlists') throw new Error('unreachable');
+    const imported = update.setlists.find((setlist) => setlist.name === 'Heiligabend')!;
+    expect(update.activeSetlistId).toBe(imported.id);
+    expect(imported.entries.map((entry) => entry.kind ?? 'song')).toEqual(['song', 'program', 'song']);
+    const program = imported.entries[1];
+    expect(program).toMatchObject({ kind: 'program', title: 'BEGRÜSSUNG', notes: 'emotional begleiten' });
+    expect(imported.entries[0]).toMatchObject({ overrides: { ending: 'Big Ending', stopAfter: true } });
+
+    // Intro läuft zu Ende → Stopp, Anzeige auf dem Programmpunkt
+    bridge.transport = { ...bridge.transport, isPlaying: true, positionBeats: 63.8 };
+    bridge.emit('transport', bridge.getTransport());
+    bridge.transport = { ...bridge.transport, positionBeats: 64.2 };
+    bridge.emit('transport', bridge.getTransport());
+    await client.next((m) => m.type === 'engine' && m.engine.currentEntryId === program.entryId);
+    expect(bridge.actions).toContain('stop');
+    bridge.emit('transport', bridge.getTransport());
+    bridge.actions = [];
+
+    client.socket.send(serializeMessage({ type: 'command', command: { action: 'play' } }));
+    await client.next((m) => m.type === 'engine' && m.engine.currentEntryId === imported.entries[2].entryId);
+    expect(bridge.actions).toEqual(['pos:64', 'play']);
+  });
+
+  it('selectEntry wählt einen Programmpunkt, ohne den Playhead zu bewegen', async () => {
+    const { port, bridge } = await setup();
+    const client = await connectClient(port);
+    clients.push(client.socket);
+    bridge.emit('songLength', 128);
+    bridge.emit('cuePoints', bridge.cuePoints);
+    await client.next((m) => m.type === 'songs');
+    client.socket.send(serializeMessage({ type: 'setlistImportText', name: 'T', text: 'Intro\n! PREDIGT – Begleitung?\nOutro' }));
+    const update = await client.next((m) => m.type === 'setlists' && m.setlists.some((s) => s.name === 'T'));
+    if (update.type !== 'setlists') throw new Error('unreachable');
+    const entries = update.setlists.find((setlist) => setlist.name === 'T')!.entries;
+    bridge.actions = [];
+
+    client.socket.send(serializeMessage({ type: 'selectEntry', entryId: entries[1].entryId }));
+    await client.next((m) => m.type === 'engine' && m.engine.currentEntryId === entries[1].entryId);
+    expect(bridge.actions).toEqual([]);
+  });
+
+  it('lädt alte Setlists ohne kind und Programmpunkte aus dem Datenordner', async () => {
+    const dataDir = await fs.mkdtemp(join(tmpdir(), 'unableset-host-'));
+    try {
+      await fs.writeFile(
+        join(dataDir, 'setlists.json'),
+        JSON.stringify({
+          activeSetlistId: 'x',
+          setlists: [
+            {
+              id: 'x',
+              name: 'Gig',
+              entries: [
+                { entryId: 'a', songId: 'intro@0' },
+                { entryId: 'p', kind: 'program', title: 'PREDIGT', notes: 'n' },
+              ],
+            },
+          ],
+        }),
+      );
+      const bridge = new FakeBridge();
+      app = createHostApp({ bridge, serverVersion: 'test', dataDir });
+      await app.ready;
+      expect(app.store.getActiveSetlist().entries).toEqual([
+        { entryId: 'a', songId: 'intro@0' },
+        { entryId: 'p', kind: 'program', title: 'PREDIGT', notes: 'n' },
+      ]);
+    } finally {
+      await app?.close();
+      app = null;
+      await fs.rm(dataDir, { recursive: true, force: true });
+    }
   });
 
   it('Mixer-Kommandos erreichen die Bridge', async () => {

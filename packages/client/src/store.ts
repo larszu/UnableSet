@@ -3,6 +3,8 @@ import {
   INITIAL_ENGINE,
   INITIAL_MIDI,
   INITIAL_TRANSPORT,
+  isProgramEntry,
+  isSongEntry,
   songWithOverrides,
   type BridgeStatus,
   type ClockRule,
@@ -13,6 +15,7 @@ import {
   type ServerMessage,
   type Setlist,
   type SetlistEntry,
+  type SongSetlistEntry,
   type SheetFile,
   type Song,
   type TrackInfo,
@@ -213,10 +216,26 @@ export function selectSongById(state: AppState, songId: string | undefined): Son
   return songId ? state.songs.find((song) => song.id === songId) : undefined;
 }
 
-/** Song eines Eintrags inkl. Overrides. */
+/** Song eines Eintrags inkl. Overrides; Programmpunkte haben keinen Song. */
 export function resolveEntry(state: AppState, entry: SetlistEntry): Song | undefined {
+  if (!isSongEntry(entry)) return undefined;
   const song = selectSongById(state, entry.songId);
   return song ? songWithOverrides(song, entry) : undefined;
+}
+
+/** Nächster spielbarer Song-Eintrag nach `entryId` (Programmpunkte übersprungen). */
+export function selectNextSongEntry(
+  state: AppState,
+  entryId: string | undefined,
+): { entry: SongSetlistEntry; song: Song } | undefined {
+  const entries = selectActiveSetlist(state)?.entries ?? [];
+  const index = entryId ? entries.findIndex((entry) => entry.entryId === entryId) : -1;
+  for (let i = index + 1; i < entries.length; i++) {
+    const entry = entries[i];
+    const song = resolveEntry(state, entry);
+    if (isSongEntry(entry) && song && song.skip !== true) return { entry, song };
+  }
+  return undefined;
 }
 
 export function selectCurrentEntry(state: AppState): SetlistEntry | undefined {
@@ -224,30 +243,31 @@ export function selectCurrentEntry(state: AppState): SetlistEntry | undefined {
   return setlist?.entries.find((entry) => entry.entryId === state.engine.currentEntryId);
 }
 
-/** Verbleibende Beats: Rest des aktuellen Songs + alle folgenden spielbaren Einträge. */
+/**
+ * Verbleibende Beats: Rest des aktuellen Songs + alle folgenden spielbaren
+ * Einträge. Steht die Setlist auf einem Programmpunkt, zählen alle Songs danach.
+ */
 export function selectRemainingBeats(state: AppState): number {
   const setlist = selectActiveSetlist(state);
   if (!setlist) return 0;
-  const entries = setlist.entries.filter((entry) => {
-    const song = resolveEntry(state, entry);
-    return song && song.skip !== true;
-  });
-  const currentIndex = entries.findIndex(
+  const currentIndex = setlist.entries.findIndex(
     (entry) => entry.entryId === state.engine.currentEntryId,
   );
+  if (currentIndex < 0) return 0;
+  const onProgram = isProgramEntry(setlist.entries[currentIndex]);
 
   let remaining = 0;
   const currentSong = selectSongById(state, state.transport.currentSongId);
-  if (currentSong) {
+  if (currentSong && !onProgram) {
     remaining += Math.max(
       0,
       currentSong.startBeat + currentSong.lengthBeats - state.transport.positionBeats,
     );
   }
-  for (let i = currentIndex + 1; i < entries.length; i++) {
-    if (currentIndex < 0) break;
-    const song = resolveEntry(state, entries[i]);
-    if (song && !state.engine.playedEntryIds.includes(entries[i].entryId)) {
+  for (let i = currentIndex + 1; i < setlist.entries.length; i++) {
+    const entry = setlist.entries[i];
+    const song = resolveEntry(state, entry);
+    if (song && song.skip !== true && !state.engine.playedEntryIds.includes(entry.entryId)) {
       remaining += song.lengthBeats;
     }
   }

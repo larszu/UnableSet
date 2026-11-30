@@ -548,6 +548,205 @@ describe('SetlistEngine', () => {
     });
   });
 
+  describe('Programmpunkte (Begrüßung, Predigt, Übergabegebet …)', () => {
+    // A stoppt (→ Begrüßung), B läuft ohne Stopp über das Übergabegebet in C
+    const programSetlist: Setlist = {
+      id: 'p',
+      name: 'Programm',
+      entries: [
+        { entryId: 'e-a', songId: 'a', overrides: { stopAfter: true } },
+        { entryId: 'p-1', kind: 'program', title: 'BEGRÜSSUNG', notes: 'emotional begleiten' },
+        { entryId: 'e-b', songId: 'b' },
+        { entryId: 'p-2', kind: 'program', title: 'ÜBERGABEGEBET' },
+        { entryId: 'e-c', songId: 'c' },
+      ],
+    };
+
+    beforeEach(() => {
+      engine.setActiveSetlist(structuredClone(programSetlist));
+    });
+
+    it('nach stopAfter steht die Anzeige auf dem Programmpunkt, Playhead am nächsten Song', () => {
+      tick(31.0);
+      tick(32.4);
+      expect(bridge.actions).toContain('stop');
+      expect(bridge.transport.positionBeats).toBe(32);
+      expect(engine.getState().currentEntryId).toBe('p-1');
+      // Positionsmeldungen bei stehendem Transport ändern daran nichts
+      tick(32, false);
+      tick(32, false);
+      expect(engine.getState().currentEntryId).toBe('p-1');
+    });
+
+    it('Play am Programmpunkt startet den nächsten Song, nicht den beendeten', () => {
+      tick(31.0);
+      tick(32.4);
+      tick(31.9, false); // verspätete Meldung: Live meldet noch das Ende von A
+      bridge.actions = [];
+      engine.startPlayback('play');
+      expect(bridge.actions).toEqual(['pos:32', 'play']);
+      expect(engine.getState().currentEntryId).toBe('e-b');
+    });
+
+    it('Continue (Leertaste, MIDI, AbleSet /global/play) ebenso', () => {
+      tick(31.0);
+      tick(32.4);
+      tick(32, false);
+      bridge.actions = [];
+      engine.startPlayback('continue');
+      expect(bridge.actions).toEqual(['pos:32', 'continue']);
+      expect(engine.getState().currentEntryId).toBe('e-b');
+    });
+
+    it('Tap auf einen Programmpunkt bei Stop wählt ihn aus, ohne den Playhead zu bewegen', () => {
+      tick(5, false);
+      bridge.actions = [];
+      engine.selectEntry('p-2');
+      expect(bridge.actions).toEqual([]);
+      expect(engine.getState().currentEntryId).toBe('p-2');
+      tick(5, false);
+      expect(engine.getState().currentEntryId).toBe('p-2');
+
+      // Play startet den Song nach dem Programmpunkt
+      engine.startPlayback('play');
+      expect(bridge.actions).toEqual(['pos:80', 'play']);
+      expect(engine.getState().currentEntryId).toBe('e-c');
+    });
+
+    it('queue() mit einem Programmpunkt springt nicht', () => {
+      tick(5, false);
+      bridge.actions = [];
+      engine.queue('a', 'p-1');
+      expect(bridge.actions).toEqual([]);
+      expect(engine.getState().queued).toBeUndefined();
+      expect(engine.getState().currentEntryId).toBe('p-1');
+    });
+
+    it('nach dem Programmpunkt: Tap auf einen Song springt wie gewohnt dorthin', () => {
+      tick(31.0);
+      tick(32.4);
+      engine.queue('c', 'e-c');
+      expect(bridge.actions).toContain('pos:80');
+      expect(engine.getState().currentEntryId).toBe('e-c');
+      bridge.actions = [];
+      engine.startPlayback('play');
+      expect(bridge.actions).toEqual(['pos:80', 'play']);
+    });
+
+    it('bei laufendem Transport: Tap auf einen Programmpunkt ist wirkungslos', () => {
+      tick(40, false);
+      tick(40.2);
+      bridge.actions = [];
+      engine.selectEntry('p-2');
+      expect(bridge.actions).toEqual([]);
+      expect(engine.getState().currentEntryId).toBe('e-b');
+    });
+
+    it('Next/Prev im Lauf überspringen Programmpunkte und queuen Songs', () => {
+      tick(40, false);
+      tick(40.2); // in B
+      expect(engine.getState().currentEntryId).toBe('e-b');
+      engine.nextSong();
+      expect(engine.getState().queued).toEqual({ songId: 'c', entryId: 'e-c' });
+      engine.prevSong();
+      expect(engine.getState().queued).toEqual({ songId: 'a', entryId: 'e-a' });
+    });
+
+    it('Next/Prev vom Programmpunkt aus: Song danach bzw. davor', () => {
+      tick(5, false);
+      engine.selectEntry('p-2');
+      engine.nextSong();
+      expect(engine.getState().currentEntryId).toBe('e-c');
+      engine.selectEntry('p-2');
+      engine.prevSong();
+      expect(engine.getState().currentEntryId).toBe('e-b');
+    });
+
+    it('Autoplay läuft über einen Programmpunkt ohne Stopp in den nächsten Song', () => {
+      tick(63.0, false);
+      tick(63.2); // Ende von B
+      tick(64.4);
+      expect(bridge.actions).not.toContain('stop');
+      expect(bridge.actions).toContain('pos:80');
+      expect(engine.getState().currentEntryId).toBe('e-c');
+    });
+
+    it('Programmpunkte zählen nicht als Locator-Sprungziel (Autoplay an Live übergeben)', () => {
+      bridge.transport.launchQuantization = 4;
+      bridge.cuePoints = [
+        { name: 'A', timeBeats: 0, index: 0 },
+        { name: 'B', timeBeats: 32, index: 1 },
+        { name: 'C', timeBeats: 80, index: 2 },
+      ];
+      tick(61, false);
+      tick(61.2);
+      expect(bridge.actions).toContain('jump:2');
+      tick(80.2);
+      expect(engine.getState().currentEntryId).toBe('e-c');
+    });
+
+    describe('mit Auto-Loop (Macht hoch die Tür → Übergabegebet)', () => {
+      const loopFull = { enabled: false, count: 'infinite' as const, mode: 'full' as const };
+      const songD = makeSong('d', 200, 72, {
+        sections: [
+          { id: 'd#0', name: 'Aufruf', startBeat: 200, lengthBeats: 24 },
+          { id: 'd#1', name: 'Aufruf + Gebet', startBeat: 224, lengthBeats: 24, loop: loopFull },
+          { id: 'd#2', name: 'Outro', startBeat: 248, lengthBeats: 24 },
+        ],
+      });
+
+      beforeEach(() => {
+        engine.setSongs([songA, songB, songC, songD]);
+        engine.setActiveSetlist({
+          id: 'l',
+          name: 'Loop',
+          entries: [
+            { entryId: 'e-d', songId: 'd' },
+            { entryId: 'p-gebet', kind: 'program', title: 'ÜBERGABEGEBET', notes: 'Begleitung' },
+            { entryId: 'e-c', songId: 'c' },
+          ],
+        });
+        tick(210, false);
+      });
+
+      it('Loop greift, aktueller Eintrag bleibt der Song, Tap auf den Programmpunkt stört nicht', () => {
+        tick(224.1);
+        expect(engine.getState().loopSectionId).toBe('d#1');
+        expect(engine.getState().currentEntryId).toBe('e-d');
+        bridge.actions = [];
+        engine.selectEntry('p-gebet');
+        tick(247.9);
+        tick(224.05); // Live loopt zurück
+        expect(bridge.actions).toEqual([]);
+        expect(bridge.loop.enabled).toBe(true);
+        expect(engine.getState().loopSectionId).toBe('d#1');
+        expect(engine.getState().currentEntryId).toBe('e-d');
+      });
+
+      it('„Loop beenden" → läuft zu Ende und ohne Stopp in den Song nach dem Programmpunkt', () => {
+        tick(224.1);
+        engine.loopSection('d', 'd#1', false);
+        tick(247.9);
+        tick(248.1); // aus dem Loop heraus
+        expect(engine.getState().loopSectionId).toBeUndefined();
+        tick(271.9);
+        tick(272.2); // Songende von D
+        expect(bridge.actions).not.toContain('stop');
+        expect(bridge.actions).toContain('pos:80');
+        expect(engine.getState().currentEntryId).toBe('e-c');
+      });
+
+      it('Next im Loop queuet den Song (nicht den Programmpunkt) und wartet das Loop-Ende ab', () => {
+        tick(224.1);
+        engine.nextSong();
+        expect(engine.getState().queued).toEqual({ songId: 'c', entryId: 'e-c' });
+        tick(229);
+        tick(232.2); // Taktgrenze im +LOOPFULL wird ignoriert
+        expect(jumps()).toEqual([]);
+      });
+    });
+  });
+
   describe('Played-Tracking', () => {
     it('markPlayed togglet', () => {
       engine.markPlayed('e-a', true);

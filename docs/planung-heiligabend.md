@@ -276,6 +276,18 @@ Globale Quantisierung im Set: schon 1 Bar ✅. AbletonOSC liegt schon in
 
 ## Verlauf
 
+- **01.12.2026 (COD-43, Variante M):** Programmpunkte als eigene
+  Setlist-Zeilen (`kind: 'program'`, Titel + Notizen, kein Playback).
+  Import der Doc-Tabelle (`PROGRAMM`/`SONGTITEL`/`TONART`/`ARRANGEMENT`):
+  `ENDING:` wird abgetrennt, „A + B" ergibt einen Eintrag pro Locator
+  („Song N" ↔ Locators `NN.x`), Stopps vor Begrüßung, Predigt,
+  Abmoderation und nach dem letzten Song, nie um Übergabegebet/Fürbitte.
+  Das bisherige Ablauf-CSV legt aus `Danach` zusätzlich den Programmpunkt
+  an, die `Stop`-Spalte gilt unverändert. Unsichere Titel werden im Import
+  bestätigt. Nach einem Stopp bleibt die Anzeige auf dem Programmpunkt,
+  Play startet den nächsten Song. Next/Prev und Autoplay überspringen
+  Programmpunkte, Loops bleiben unberührt. Am echten Live zu testen: siehe
+  PR.
 - **28.11.2026 (7):** Die Setlist startet jetzt gesperrt. Mit
   „✎ Bearbeiten“ / „✓ Fertig“ (pro Gerät, wird nicht gespeichert, nach dem
   Neuladen wieder gesperrt) lassen sich Reihenfolge, Eintrag-Editor,

@@ -76,3 +76,23 @@ describe('setlistToText', () => {
     expect(setlistToText(setlist, songs)).toBe('Alpha (Akustik)');
   });
 });
+
+describe('Programmpunkte im Text-Format', () => {
+  it('Export als „! TITEL – Notizen", Re-Import ergibt wieder Programmpunkte', () => {
+    const setlist: Setlist = {
+      id: 'x',
+      name: 'Test',
+      entries: [
+        { entryId: '1', songId: 'a' },
+        { entryId: '2', kind: 'program', title: 'PREDIGT', notes: 'Begleitung\nklären' },
+        { entryId: '3', songId: 'b' },
+      ],
+    };
+    const text = setlistToText(setlist, songs);
+    expect(text).toBe('Alpha\n! PREDIGT – Begleitung klären\nBeta Song');
+    const reimported = setlistFromText(text, songs);
+    expect(reimported.unmatched).toEqual([]);
+    expect(reimported.entries.map((entry) => entry.kind ?? 'song')).toEqual(['song', 'program', 'song']);
+    expect(reimported.entries[1]).toMatchObject({ title: 'PREDIGT', notes: 'Begleitung klären' });
+  });
+});

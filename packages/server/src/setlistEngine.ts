@@ -16,6 +16,8 @@ import {
   LIVE_QUANTIZATION_ONE_BAR,
   crossedBoundary,
   findSongAtBeat,
+  isProgramEntry,
+  isSongEntry,
   jumpBoundaryFor,
   jumpTargetBeats,
   barAnchorBeats,
@@ -27,6 +29,7 @@ import {
   type Section,
   type Setlist,
   type SetlistEntry,
+  type SongSetlistEntry,
   type Song,
   type SongId,
 } from '@unableset/shared';
@@ -150,42 +153,58 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     return this.setlist.entries.find((entry) => entry.entryId === entryId);
   }
 
-  /** Song eines Eintrags inkl. Setlist-Overrides. */
+  /** Song eines Eintrags inkl. Setlist-Overrides; Programmpunkte haben keinen. */
   resolvedSong(entry: SetlistEntry): Song | undefined {
+    if (!isSongEntry(entry)) return undefined;
     const song = this.songById(entry.songId);
     return song ? songWithOverrides(song, entry) : undefined;
   }
 
-  /** Spielbare Einträge (ohne skip); Reihenfolge = Setlist. */
-  private playableEntries(): SetlistEntry[] {
-    return this.setlist.entries.filter((entry) => {
-      const song = this.resolvedSong(entry);
-      return song !== undefined && song.skip !== true;
-    });
+  private isPlayable(entry: SetlistEntry): entry is SongSetlistEntry {
+    const song = this.resolvedSong(entry);
+    return song !== undefined && song.skip !== true;
   }
 
-  private entryIndexOf(entryId: string | undefined): number {
-    if (!entryId) return -1;
-    return this.playableEntries().findIndex((entry) => entry.entryId === entryId);
+  /**
+   * Spielbare Einträge (Songs ohne skip); Reihenfolge = Setlist.
+   * Programmpunkte sind nie spielbar: kein Sprungziel, kein Autoplay-Ziel.
+   */
+  private playableEntries(): SongSetlistEntry[] {
+    return this.setlist.entries.filter((entry) => this.isPlayable(entry));
   }
 
-  private nextEntryAfter(entryId: string | undefined): SetlistEntry | undefined {
-    const entries = this.playableEntries();
-    const index = this.entryIndexOf(entryId);
-    return entries[index + 1];
+  /**
+   * Nächster spielbarer Eintrag nach `entryId` in Setlist-Reihenfolge —
+   * Programmpunkte dazwischen werden übersprungen. Unbekannt → erster Song.
+   */
+  private nextEntryAfter(entryId: string | undefined): SongSetlistEntry | undefined {
+    const entries = this.setlist.entries;
+    const index = entryId ? entries.findIndex((entry) => entry.entryId === entryId) : -1;
+    for (let i = index + 1; i < entries.length; i++) {
+      const entry = entries[i];
+      if (this.isPlayable(entry)) return entry;
+    }
+    return undefined;
   }
 
-  private prevEntryBefore(entryId: string | undefined): SetlistEntry | undefined {
-    const entries = this.playableEntries();
-    const index = this.entryIndexOf(entryId);
-    return index > 0 ? entries[index - 1] : undefined;
+  private prevEntryBefore(entryId: string | undefined): SongSetlistEntry | undefined {
+    const entries = this.setlist.entries;
+    const index = entryId ? entries.findIndex((entry) => entry.entryId === entryId) : -1;
+    for (let i = index - 1; i >= 0; i--) {
+      const entry = entries[i];
+      if (this.isPlayable(entry)) return entry;
+    }
+    return undefined;
   }
 
   /** Ordnet eine Song-Position dem passenden Setlist-Eintrag zu. */
-  private syncCurrentEntry(positionBeats: number): void {
+  private syncCurrentEntry(positionBeats: number, isPlaying: boolean): void {
+    const current = this.entryById(this.state.currentEntryId);
+    // Programmpunkt (Begrüßung, Predigt …) bleibt stehen, bis wieder gespielt wird —
+    // auch wenn der Playhead schon am nächsten Song geparkt ist
+    if (isProgramEntry(current) && !isPlaying) return;
     const song = findSongAtBeat(this.songs, positionBeats);
     if (!song) return;
-    const current = this.entryById(this.state.currentEntryId);
     if (current && current.songId === song.id) return;
     // Bevorzugt einen noch nicht gespielten Eintrag mit diesem Song
     const entries = this.playableEntries().filter((entry) => entry.songId === song.id);
@@ -234,6 +253,11 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
    * bei laufendem Transport entscheidet der Jump-Modus (tick()).
    */
   queue(songId: SongId, entryId?: string, sectionId?: string, timeSig: [number, number] = [4, 4]): void {
+    if (entryId && isProgramEntry(this.entryById(entryId))) {
+      // Programmpunkte sind kein Sprungziel (Tap wählt nur aus, siehe selectEntry)
+      this.selectEntry(entryId);
+      return;
+    }
     const song = this.songById(songId);
     if (!song) {
       this.log(`Queue: unbekannter Song ${songId}`);
@@ -280,11 +304,42 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
    */
   startPlayback(mode: 'play' | 'continue', timeSig: [number, number] = [4, 4]): void {
     if (!this.bridge.getTransport().isPlaying) {
+      const current = this.entryById(this.state.currentEntryId);
       if (this.state.queued) this.executeQueuedJump(timeSig, 0, false);
       else if (this.parked) this.reassertParked(this.parked);
+      else if (isProgramEntry(current)) {
+        // Programmpunkt ohne geparktes Ziel: Play startet den nächsten Song
+        const next = this.nextEntryAfter(current.entryId);
+        if (next) {
+          this.state.queued = { songId: next.songId, entryId: next.entryId };
+          this.executeQueuedJump(timeSig, 0, false);
+        }
+      }
     }
     if (mode === 'play') this.bridge.play();
     else this.bridge.continuePlayback();
+  }
+
+  /**
+   * Eintrag auswählen, ohne Lives Playhead zu bewegen (Tap auf einen
+   * Programmpunkt bei stehendem Transport). Play startet danach den nächsten
+   * Song nach dem Programmpunkt. Bei laufendem Transport wirkungslos — ein
+   * Programmpunkt stört weder Queue noch Loop noch Autoplay.
+   */
+  selectEntry(entryId: string): void {
+    const entry = this.entryById(entryId);
+    if (!isProgramEntry(entry)) return;
+    if (this.bridge.getTransport().isPlaying) {
+      this.log(`Programmpunkt „${entry.title}" läuft nicht ab — Auswahl erst bei Stop`);
+      return;
+    }
+    if (this.state.queued) delete this.state.queued;
+    this.state.currentEntryId = entry.entryId;
+    const next = this.nextEntryAfter(entry.entryId);
+    const nextSong = next ? this.resolvedSong(next) : undefined;
+    // Ziel für Play merken, aber erst beim Start anfahren
+    this.parked = next && nextSong ? { beats: nextSong.startBeat, entryId: next.entryId } : null;
+    this.emitChanged();
   }
 
   /** Der Playhead wurde bewusst woandershin gesetzt (z. B. Locator-Tap). */
@@ -316,7 +371,8 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   }
 
   private currentOrPositionEntryId(): string | undefined {
-    if (this.state.currentEntryId) return this.state.currentEntryId;
+    // Steht der Eintrag noch in der Setlist (auch ein Programmpunkt), zählt seine Position
+    if (this.entryById(this.state.currentEntryId)) return this.state.currentEntryId;
     const song = findSongAtBeat(this.songs, this.bridge.getTransport().positionBeats);
     return this.playableEntries().find((entry) => entry.songId === song?.id)?.entryId;
   }
@@ -432,7 +488,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
 
       // Erst NACH der Grenz-Behandlung den Eintrag zur Position syncen —
       // sonst würde der Arrangement-Nachbar die Setlist-Reihenfolge kapern.
-      if (!jumped && !this.armed) this.syncCurrentEntry(now);
+      if (!jumped && !this.armed) this.syncCurrentEntry(now, transport.isPlaying);
     } finally {
       this.inTick = false;
     }
@@ -723,17 +779,25 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       if (nextSong && next) {
         // Nächsten Song vorbereiten (Playhead ans Ziel, ohne zu starten)
         this.teleport(nextSong.startBeat);
-        this.state.currentEntryId = next.entryId;
+        // Folgt ein Programmpunkt (Begrüßung, Predigt …), bleibt die Anzeige
+        // dort; Play startet trotzdem den geparkten Song
+        const program = this.programRightAfter(entry?.entryId);
+        this.state.currentEntryId = program?.entryId ?? next.entryId;
         // Play startet genau diesen Song (Ziel wird vor dem Start erneut gesendet)
         this.parked = { beats: nextSong.startBeat, entryId: next.entryId };
+      } else {
+        const program = this.programRightAfter(entry?.entryId);
+        if (program) this.state.currentEntryId = program.entryId;
       }
       this.emitChanged();
       return;
     }
 
     if (!next || !nextSong) {
-      // Ende der Setlist
+      // Ende der Setlist (ein Programmpunkt danach wird angezeigt)
       this.bridge.stop();
+      const program = this.programRightAfter(entry?.entryId);
+      if (program) this.state.currentEntryId = program.entryId;
       this.log('Setlist zu Ende — Stop');
       this.emitChanged();
       return;
@@ -745,6 +809,15 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       this.teleport(nextSong.startBeat);
     }
     this.emitChanged();
+  }
+
+  /** Programmpunkt direkt hinter einem Eintrag (Setlist-Reihenfolge). */
+  private programRightAfter(entryId: string | undefined): SetlistEntry | undefined {
+    if (!entryId) return undefined;
+    const entries = this.setlist.entries;
+    const index = entries.findIndex((entry) => entry.entryId === entryId);
+    const following = index >= 0 ? entries[index + 1] : undefined;
+    return isProgramEntry(following) ? following : undefined;
   }
 
   /**

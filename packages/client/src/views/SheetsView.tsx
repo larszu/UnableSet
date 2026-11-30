@@ -8,10 +8,19 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { afterwardsDue, sheetForSong, sheetUrl, type SetlistEntry, type Song } from '@unableset/shared';
+import {
+  afterwardsDue,
+  afterwardsForEntry,
+  isProgramEntry,
+  sheetForSong,
+  sheetUrl,
+  type SetlistEntry,
+  type Song,
+} from '@unableset/shared';
 import {
   resolveEntry,
   selectActiveSetlist,
+  selectNextSongEntry,
   selectSongById,
   useAppStore,
 } from '../store.js';
@@ -61,16 +70,26 @@ export function SheetsView() {
   const shownEntry = (browseEntryId && entries.find((entry) => entry.entryId === browseEntryId)) || followEntry;
   const shownIndex = shownEntry ? entries.indexOf(shownEntry) : -1;
   const following = !browseEntryId || shownEntry === followEntry;
-  const song: Song | undefined = shownEntry
-    ? resolveEntry(state, shownEntry)
-    : selectSongById(state, state.transport.currentSongId);
-  const sheet = song ? sheetForSong(song, state.sheets, state.songs) : undefined;
+  // Programmpunkt (Begrüßung, Predigt …): Titel + Notizen groß, darunter das
+  // Sheet des nächsten Songs als Vorschau
+  const program = isProgramEntry(shownEntry) ? shownEntry : undefined;
+  const afterProgram = program ? selectNextSongEntry(state, program.entryId) : undefined;
+  const song: Song | undefined = program
+    ? undefined
+    : shownEntry
+      ? resolveEntry(state, shownEntry)
+      : selectSongById(state, state.transport.currentSongId);
+  const sheetSong = song ?? afterProgram?.song;
+  const sheet = sheetSong ? sheetForSong(sheetSong, state.sheets, state.songs) : undefined;
+  const afterwards = song
+    ? afterwardsForEntry(setlist?.entries ?? [], shownEntry?.entryId, song)
+    : undefined;
   const afterwardsNow =
-    following && song?.afterwards ? afterwardsDue(song, state.transport.positionBeats) : false;
+    following && song && afterwards ? afterwardsDue(song, state.transport.positionBeats) : false;
 
-  const followIndex = followEntry ? entries.indexOf(followEntry) : -1;
-  const nextEntry = followIndex >= 0 ? entries[followIndex + 1] : undefined;
-  const nextSong = nextEntry ? resolveEntry(state, nextEntry) : undefined;
+  const next = selectNextSongEntry(state, followEntry?.entryId);
+  const nextEntry = next?.entry;
+  const nextSong = next?.song;
   const queuedEntry = queued
     ? (queued.entryId
         ? entries.find((entry) => entry.entryId === queued.entryId)
@@ -133,8 +152,13 @@ export function SheetsView() {
           {shownIndex >= 0 ? (
             <span className="font-mono text-stage-muted">{shownIndex + 1}</span>
           ) : null}
+          {program ? (
+            <span className="shrink-0 rounded bg-stage-warn/15 px-1.5 py-0.5 text-xs font-bold text-stage-warn">
+              PROGRAMM
+            </span>
+          ) : null}
           <h2 className="truncate text-xl font-black" data-testid="sheets-title">
-            {song?.title ?? 'Kein Song'}
+            {program ? program.title || 'Programmpunkt' : (song?.title ?? 'Kein Song')}
           </h2>
           {song?.musicalKey ? (
             <span className="shrink-0 rounded-md bg-stage-accent/15 px-2 py-0.5 text-lg font-bold text-stage-accent">
@@ -167,16 +191,16 @@ export function SheetsView() {
           />
         </div>
 
-        {song?.ending || song?.notes || (song?.afterwards && !afterwardsNow) ? (
+        {song && (song.ending || song.notes || (afterwards && !afterwardsNow)) ? (
           <div className="flex w-full flex-wrap gap-x-4 gap-y-1 text-sm">
             {song.ending ? (
               <span>
                 <span className="font-bold text-stage-warn">ENDING:</span> {song.ending}
               </span>
             ) : null}
-            {song.afterwards && !afterwardsNow ? (
+            {afterwards && !afterwardsNow ? (
               <span>
-                <span className="font-bold text-stage-accent">DANACH:</span> {song.afterwards}
+                <span className="font-bold text-stage-accent">DANACH:</span> {afterwards}
               </span>
             ) : null}
             {song.notes ? (
@@ -190,12 +214,37 @@ export function SheetsView() {
 
       {following ? <LoopBanner compact /> : null}
 
-      {afterwardsNow && song?.afterwards ? (
+      {afterwardsNow && afterwards ? (
         <div
           data-testid="sheets-afterwards"
           className="rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-lg font-semibold"
         >
-          <span className="font-black text-stage-warn">DANACH:</span> {song.afterwards}
+          <span className="font-black text-stage-warn">DANACH:</span> {afterwards}
+        </div>
+      ) : null}
+
+      {program ? (
+        <div
+          data-testid="sheets-program"
+          className="rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2"
+        >
+          <p className="text-2xl font-black">{program.title || 'Programmpunkt'}</p>
+          {program.notes ? (
+            <p className="whitespace-pre-line text-lg font-semibold">{program.notes}</p>
+          ) : null}
+          <p className="mt-1 text-sm text-stage-muted">
+            {afterProgram ? (
+              <>
+                Danach: <span className="font-semibold text-stage-text">{afterProgram.song.title}</span>
+                {afterProgram.song.musicalKey ? (
+                  <span className="ml-1 text-stage-accent">({afterProgram.song.musicalKey})</span>
+                ) : null}
+                {sheet ? ' — Sheet unten als Vorschau' : ''}
+              </>
+            ) : (
+              'Kein Song mehr in der Setlist'
+            )}
+          </p>
         </div>
       ) : null}
 
@@ -203,7 +252,7 @@ export function SheetsView() {
         {sheet ? (
           <PdfPages ref={pagesRef} url={sheetUrl(sheet)} inverted={inverted} />
         ) : (
-          <NoSheet song={song} sheetCount={state.sheets.length} />
+          <NoSheet song={sheetSong} sheetCount={state.sheets.length} />
         )}
       </div>
 

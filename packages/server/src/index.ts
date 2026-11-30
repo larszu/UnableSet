@@ -101,7 +101,8 @@ const oscRemote =
           queueEntry: (index) => {
             const setlist = app.store.getActiveSetlist();
             const entry = setlist.entries[index];
-            if (entry) app.engine.queue(entry.songId, entry.entryId, undefined, timeSig());
+            if (entry?.kind === 'program') app.engine.selectEntry(entry.entryId);
+            else if (entry) app.engine.queue(entry.songId, entry.entryId, undefined, timeSig());
           },
           setSafeMode: (enabled) => app.engine.setSafeMode(enabled),
         },

@@ -88,11 +88,97 @@ export interface Song {
   skip?: boolean;
 }
 
-export interface SetlistEntry {
+export type SetlistEntryKind = 'song' | 'program';
+
+/** Setlist-Eintrag mit Live-Song (Standard; `kind` fehlt in alten Setlists). */
+export interface SongSetlistEntry {
   entryId: string;
+  kind?: 'song';
   songId: SongId;
   overrides?: Partial<Song>;
   setGroup?: string;
+}
+
+/**
+ * Programmpunkt ohne Playback (Begrüßung, Predigt, Übergabegebet …): steht im
+ * Ablauf, ist aber nie spielbar, nie Sprungziel und zählt nicht zur Dauer.
+ */
+export interface ProgramSetlistEntry {
+  entryId: string;
+  kind: 'program';
+  songId?: undefined;
+  overrides?: undefined;
+  title: string;
+  notes?: string;
+  setGroup?: string;
+}
+
+export type SetlistEntry = SongSetlistEntry | ProgramSetlistEntry;
+
+export function isProgramEntry(entry: SetlistEntry | undefined): entry is ProgramSetlistEntry {
+  return entry?.kind === 'program';
+}
+
+export function isSongEntry(entry: SetlistEntry | undefined): entry is SongSetlistEntry {
+  return entry !== undefined && entry.kind !== 'program';
+}
+
+/** „TITEL – Notizen" eines Programmpunkts (Text für den DANACH-Hinweis). */
+export function programEntryText(entry: ProgramSetlistEntry): string {
+  const title = entry.title.trim();
+  const notes = entry.notes?.trim();
+  return notes ? (title ? `${title} – ${notes}` : notes) : title;
+}
+
+/**
+ * DANACH-Text eines Song-Eintrags: das Song-Feld `afterwards`, sonst die
+ * direkt folgenden Programmpunkte der Setlist.
+ */
+export function afterwardsForEntry(
+  entries: SetlistEntry[],
+  entryId: string | undefined,
+  song: Song | undefined,
+): string | undefined {
+  const own = song?.afterwards?.trim();
+  if (own) return own;
+  const index = entryId ? entries.findIndex((entry) => entry.entryId === entryId) : -1;
+  if (index < 0) return undefined;
+  const texts: string[] = [];
+  for (let i = index + 1; i < entries.length; i++) {
+    const entry = entries[i];
+    if (!isProgramEntry(entry)) break;
+    const text = programEntryText(entry);
+    if (text) texts.push(text);
+  }
+  return texts.length > 0 ? texts.join(' · ') : undefined;
+}
+
+/**
+ * Setlist aus Datei/Client bereinigen: alte Einträge ohne `kind` sind Songs,
+ * Programmpunkte brauchen einen Titel (Text), kaputte Einträge fallen weg.
+ */
+export function normalizeSetlistEntries(entries: unknown): SetlistEntry[] {
+  if (!Array.isArray(entries)) return [];
+  const result: SetlistEntry[] = [];
+  for (const raw of entries as Record<string, unknown>[]) {
+    if (!raw || typeof raw !== 'object' || typeof raw.entryId !== 'string') continue;
+    if (raw.kind === 'program') {
+      const entry: ProgramSetlistEntry = {
+        entryId: raw.entryId,
+        kind: 'program',
+        title: typeof raw.title === 'string' ? raw.title : '',
+      };
+      if (typeof raw.notes === 'string' && raw.notes) entry.notes = raw.notes;
+      if (typeof raw.setGroup === 'string') entry.setGroup = raw.setGroup;
+      result.push(entry);
+    } else if (typeof raw.songId === 'string') {
+      // Unbekannte `kind`-Werte als Song behandeln, solange ein Song dranhängt
+      const entry = { ...(raw as unknown as SongSetlistEntry) };
+      if (raw.kind !== undefined && raw.kind !== 'song') delete entry.kind;
+      result.push(entry);
+    }
+  }
+  return result;
 }
 
 export interface Setlist {
@@ -283,7 +369,7 @@ export const INITIAL_ENGINE: EngineState = {
 
 /** Wendet Setlist-Overrides auf einen Song an (Projekt bleibt unangetastet). */
 export function songWithOverrides(song: Song, entry: SetlistEntry | undefined): Song {
-  if (!entry?.overrides) return song;
+  if (!isSongEntry(entry) || !entry.overrides) return song;
   const merged: Song = { ...song };
   for (const [key, value] of Object.entries(entry.overrides)) {
     if (value !== undefined) {

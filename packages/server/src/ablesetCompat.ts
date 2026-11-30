@@ -26,11 +26,14 @@ import {
   songBarBeat,
   beatsToSeconds,
   findSongAtBeat,
+  isProgramEntry,
+  isSongEntry,
   quarterBeatsPerBar,
   sectionAtBeat,
   type HostState,
   type JumpMode,
   type Section,
+  type SongSetlistEntry,
 } from '@unableset/shared';
 import type { HostStore } from './hostStore.js';
 import type { SetlistEngine } from './setlistEngine.js';
@@ -289,13 +292,29 @@ export class AblesetCompatServer {
 
   // --- Kommando-Umsetzung -------------------------------------------------------
 
-  private playableEntries(state: HostState) {
+  /** Spielbare Song-Einträge (ohne skip, ohne Programmpunkte). */
+  private playableEntries(state: HostState): SongSetlistEntry[] {
     const setlist = state.setlists.find((candidate) => candidate.id === state.activeSetlistId);
     if (!setlist) return [];
-    return setlist.entries.filter((entry) => {
-      const song = this.engine.resolvedSong(entry);
+    return setlist.entries.filter((entry): entry is SongSetlistEntry => {
+      const song = isSongEntry(entry) ? this.engine.resolvedSong(entry) : undefined;
       return song !== undefined && song.skip !== true;
     });
+  }
+
+  /**
+   * Steht die Setlist auf einem Programmpunkt: Index des nächsten Songs
+   * danach (bzw. Anzahl der Songs, wenn keiner mehr folgt), sonst undefined.
+   */
+  private songIndexAfterProgram(state: HostState): number | undefined {
+    const setlist = state.setlists.find((candidate) => candidate.id === state.activeSetlistId);
+    const all = setlist?.entries ?? [];
+    const index = all.findIndex((entry) => entry.entryId === state.engine.currentEntryId);
+    if (index < 0 || !isProgramEntry(all[index])) return undefined;
+    const entries = this.playableEntries(state);
+    const following = new Set(all.slice(index + 1).map((entry) => entry.entryId));
+    const next = entries.findIndex((entry) => following.has(entry.entryId));
+    return next >= 0 ? next : entries.length;
   }
 
   private currentEntryIndex(state: HostState): number {
@@ -304,6 +323,9 @@ export class AblesetCompatServer {
       (entry) => entry.entryId === state.engine.currentEntryId,
     );
     if (byCurrent >= 0) return byCurrent;
+    // Programmpunkt: „aktuell" liegt zwischen dem Song davor und dem danach
+    const afterProgram = this.songIndexAfterProgram(state);
+    if (afterProgram !== undefined) return afterProgram - 1;
     // Fallback über die Position
     const song = findSongAtBeat(state.songs, state.transport.positionBeats);
     return entries.findIndex((entry) => entry.songId === song?.id);
@@ -332,7 +354,12 @@ export class AblesetCompatServer {
   private jumpBySongs(delta: number, force: boolean, timeSig: [number, number]): void {
     const state = this.store.getSnapshot();
     const entries = this.playableEntries(state);
-    const target = this.currentEntryIndex(state) + delta;
+    const afterProgram = this.songIndexAfterProgram(state);
+    // Vom Programmpunkt aus: +1 = Song danach, -1 = Song davor
+    const target =
+      afterProgram !== undefined
+        ? afterProgram + (delta > 0 ? delta - 1 : delta)
+        : this.currentEntryIndex(state) + delta;
     const entry = entries[Math.max(0, Math.min(entries.length - 1, target))];
     if (!entry) return;
     this.engine.queue(entry.songId, entry.entryId, undefined, timeSig);

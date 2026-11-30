@@ -11,6 +11,8 @@ import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
   WS_PATH,
+  isProgramEntry,
+  normalizeSetlistEntries,
   parseClientMessage,
   setlistFromCsv,
   serializeMessage,
@@ -193,8 +195,11 @@ export function createHostApp(options: HostAppOptions): HostApp {
         address: OSC_OUT.song,
         args: [entryIndex, song?.title ?? ''],
       });
-      const nextEntry = setlist.entries[entryIndex + 1];
-      const nextSong = nextEntry ? engine.resolvedSong(nextEntry) : undefined;
+      // Nächster Song: Programmpunkte dazwischen zählen nicht
+      const nextSong = setlist.entries
+        .slice(entryIndex + 1)
+        .map((candidate) => engine.resolvedSong(candidate))
+        .find((candidate) => candidate !== undefined && candidate.skip !== true);
       oscOut.send({ address: OSC_OUT.next, args: [nextSong?.title ?? ''] });
 
       // Getimte externe Befehle des Songs (Licht-Preset, Video-Cue, …)
@@ -327,7 +332,11 @@ export function createHostApp(options: HostAppOptions): HostApp {
       persistence.loadSettings(),
     ]);
     if (setlists) {
-      store.setSetlists(setlists.setlists, setlists.activeSetlistId);
+      // Alte Dateien ohne `kind` bleiben Song-Einträge
+      store.setSetlists(
+        setlists.setlists.map((setlist) => ({ ...setlist, entries: normalizeSetlistEntries(setlist.entries) })),
+        setlists.activeSetlistId,
+      );
       engine.setActiveSetlist(store.getActiveSetlist());
       log(`${setlists.setlists.length} Setlist(s) geladen`);
     }
@@ -443,6 +452,9 @@ export function createHostApp(options: HostAppOptions): HostApp {
       case 'queue':
         engine.queue(message.songId, message.entryId, message.sectionId, timeSig());
         break;
+      case 'selectEntry':
+        if (typeof message.entryId === 'string') engine.selectEntry(message.entryId);
+        break;
       case 'clearQueue':
         engine.clearQueue();
         break;
@@ -480,12 +492,16 @@ export function createHostApp(options: HostAppOptions): HostApp {
 
       // --- Setlist-Editor ---
       case 'setlistUpdate': {
+        const updated: Setlist = {
+          ...message.setlist,
+          entries: normalizeSetlistEntries(message.setlist.entries),
+        };
         const setlists = store.getSetlists().map((setlist) =>
-          setlist.id === message.setlist.id ? message.setlist : setlist,
+          setlist.id === updated.id ? updated : setlist,
         );
         store.setSetlists(setlists, store.getActiveSetlistId());
-        if (message.setlist.id === store.getActiveSetlistId()) {
-          engine.setActiveSetlist(message.setlist);
+        if (updated.id === store.getActiveSetlistId()) {
+          engine.setActiveSetlist(updated);
         }
         persistSetlists();
         break;
@@ -500,7 +516,7 @@ export function createHostApp(options: HostAppOptions): HostApp {
           entries: source
             ? source.entries.map((entry, index) => ({
                 ...entry,
-                entryId: `copy-${index}-${entry.songId}`,
+                entryId: `copy-${index}-${isProgramEntry(entry) ? 'program' : entry.songId}`,
               }))
             : [],
         };
@@ -530,10 +546,14 @@ export function createHostApp(options: HostAppOptions): HostApp {
       case 'setlistImportCsv': {
         const result =
           message.type === 'setlistImportCsv'
-            ? setlistFromCsv(message.csv, store.getSongs())
+            ? setlistFromCsv(message.csv, store.getSongs(), message.resolutions ?? {})
             : setlistFromText(message.text, store.getSongs());
         if (result.unmatched.length > 0) {
-          log(`Import: ${result.unmatched.length} Zeile(n) ohne Song-Match ignoriert`);
+          log(
+            message.type === 'setlistImportCsv'
+              ? `Import: ${result.unmatched.length} Zeile(n) ohne bestätigten Song — als markierte Programmpunkte angelegt: ${result.unmatched.join(', ')}`
+              : `Import: ${result.unmatched.length} Zeile(n) ohne Song-Match ignoriert`,
+          );
         }
         const imported: Setlist = {
           id: `setlist-${Date.now().toString(36)}`,

@@ -167,3 +167,66 @@ test('Setlist-Reorder überlebt einen Reload (Persistenz + Snapshot)', async ({ 
   await page.getByTestId('tab-setlist').click();
   await expect(page.getByTestId('entry-0')).toContainText('Sturmfahrt');
 });
+
+test('Ablauf-Import mit Programmpunkt: Stopp zeigt die Begrüßung, Play startet den nächsten Song', async ({ page }) => {
+  test.setTimeout(75_000);
+  await page.goto('/');
+  await page.getByTestId('btn-stop').click();
+  await page.getByTestId('tab-setlist').click();
+
+  // Tabelle wie aus dem Google-Doc (Tab-getrennt), ein Titel ist unsicher
+  const table = [
+    'PROGRAMM\tSONGTITEL\tTONART\tARRANGEMENT',
+    'Song 1\tNeonlicht\tA-Dur\tfettes Intro / ENDING: Big Ending',
+    'Song 2\tSturmfahrt\tG-Dur\t',
+    'BEGRÜSSUNG\t\t\temotional begleiten, schon in D',
+    'Song 3\tHerzschlag (Ballade)\tD-Dur\t',
+    'Song 4\tFeuerwerk\tE-Dur\t',
+  ].join('\n');
+  await page.getByTestId('setlist-edit-toggle').click();
+  await page.getByRole('button', { name: '⇧ Import' }).click();
+  await page.getByTestId('import-text').fill(table);
+  await page.getByTestId('import-check').click();
+
+  // Unsicherer Titel muss bestätigt werden, bevor die Setlist entsteht
+  const review = page.getByTestId('import-review');
+  await expect(review).toContainText('BEGRÜSSUNG');
+  await expect(review).toContainText('UNSICHER');
+  await expect(page.getByTestId('import-create')).toBeDisabled();
+  await review.getByRole('button', { name: 'Zugabe: Feuerwerk' }).click();
+  await page.getByTestId('import-name').fill('Heiligabend E2E');
+  await page.getByTestId('import-create').click();
+  await expect(page.getByTestId('setlist-select')).toContainText('Heiligabend E2E');
+  await page.getByTestId('setlist-edit-toggle').click();
+
+  // Programmpunkt als eigene Zeile, Notizen auch zugeklappt sichtbar
+  await expect(page.getByTestId('entry-2')).toHaveAttribute('data-kind', 'program');
+  await expect(page.getByTestId('entry-2')).toContainText('BEGRÜSSUNG');
+  await expect(page.getByTestId('entry-2')).toContainText('emotional begleiten, schon in D');
+  // Zugeklappte Songzeile zeigt Tonart und Ending
+  await expect(page.getByTestId('entry-info-0')).toContainText('A-Dur');
+  await expect(page.getByTestId('entry-info-0')).toContainText('Big Ending');
+
+  // Sturmfahrt ab Outro spielen → STOP am Songende
+  await page.getByTestId('entry-queue-1').click();
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Sturmfahrt/);
+  await page.getByTestId('song-progress').getByRole('button', { name: 'Outro' }).click();
+  await page.getByTestId('btn-play').click();
+  await expect(page.getByText('PLAYING')).toBeVisible();
+
+  // Nach dem Stopp: Programmpunkt groß, nicht der nächste Song
+  await expect(page.getByTestId('performance-program')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('STOPPED')).toBeVisible();
+  await expect(page.getByTestId('current-song-title')).toHaveText('BEGRÜSSUNG');
+  await expect(page.getByTestId('performance-program-notes')).toContainText('emotional begleiten');
+  await expect(page.getByTestId('performance-program-next')).toContainText('Herzschlag');
+
+  // Play startet den nächsten Song von vorn
+  await page.getByTestId('btn-play').click();
+  await expect(page.getByText('PLAYING')).toBeVisible();
+  await expect(page.getByTestId('current-song-title')).toHaveText(/Herzschlag/);
+  await expect(page.getByTestId('bar-beat')).toHaveText(/^[1-3]\.\d$/);
+  await page.getByTestId('btn-stop').click();
+  await expect(page.getByText('STOPPED')).toBeVisible();
+});

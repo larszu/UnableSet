@@ -4,11 +4,19 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { afterwardsDue, findSongAtBeat, sectionAtBeat, songBarBeat } from '@unableset/shared';
+import {
+  afterwardsDue,
+  afterwardsForEntry,
+  findSongAtBeat,
+  isProgramEntry,
+  sectionAtBeat,
+  songBarBeat,
+} from '@unableset/shared';
 import {
   resolveEntry,
   selectActiveSetlist,
   selectCurrentEntry,
+  selectNextSongEntry,
   selectRemainingBeats,
   selectSongById,
   useAppStore,
@@ -71,29 +79,29 @@ export function PerformanceView() {
   const currentSong = selectSongById(state, transport.currentSongId);
   const currentEntry = selectCurrentEntry(state);
   const resolvedCurrent = currentEntry ? resolveEntry(state, currentEntry) : undefined;
-  const nextEntryTitle = (() => {
-    const setlist = selectActiveSetlist(state);
-    if (!setlist) return undefined;
-    const playable = setlist.entries.filter((entry) => resolveEntry(state, entry)?.skip !== true);
-    const index = playable.findIndex((entry) => entry.entryId === state.engine.currentEntryId);
-    const next = playable[index + 1];
-    return next ? resolveEntry(state, next)?.title : undefined;
-  })();
+  // Programmpunkt (Begrüßung, Predigt …): wird groß gezeigt, solange er „dran" ist
+  const program = isProgramEntry(currentEntry) ? currentEntry : undefined;
+  const nextSongEntry = selectNextSongEntry(state, state.engine.currentEntryId);
+  const nextEntryTitle = nextSongEntry?.song.title;
   const queuedSong = selectSongById(state, transport.queuedSongId);
   const remainingBeats = selectRemainingBeats(state);
   const ttsEnabled = state.ttsEnabled;
 
-  const display = resolvedCurrent ?? currentSong;
+  const display = program ? undefined : (resolvedCurrent ?? currentSong);
+  const afterwards = display
+    ? afterwardsForEntry(selectActiveSetlist(state)?.entries ?? [], currentEntry?.entryId, display)
+    : undefined;
   const currentSection = currentSong
     ? sectionAtBeat(currentSong, transport.positionBeats)
     : undefined;
-  const songRemaining = currentSong
+  const songRemaining = currentSong && !program
     ? Math.max(0, currentSong.startBeat + currentSong.lengthBeats - transport.positionBeats)
     : 0;
 
+  const announced = program ? program.title : display?.title;
   useEffect(() => {
-    announceSong(display?.title, ttsEnabled);
-  }, [display?.title, ttsEnabled]);
+    announceSong(announced, ttsEnabled);
+  }, [announced, ttsEnabled]);
 
   return (
     <div className="flex flex-col gap-4" data-testid="performance-view">
@@ -102,6 +110,35 @@ export function PerformanceView() {
         style={display?.color ? { borderColor: display.color } : undefined}
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
+          {program ? (
+            <div className="min-w-0 flex-1" data-testid="performance-program">
+              <p className="text-sm font-bold uppercase tracking-widest text-stage-warn">Programmpunkt</p>
+              <h2 className="text-5xl font-black" data-testid="current-song-title">
+                {program.title || 'Programmpunkt'}
+              </h2>
+              {program.notes ? (
+                <p
+                  className="mt-3 whitespace-pre-line rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold"
+                  data-testid="performance-program-notes"
+                >
+                  {program.notes}
+                </p>
+              ) : null}
+              <p className="mt-3 text-lg text-stage-muted" data-testid="performance-program-next">
+                {nextSongEntry ? (
+                  <>
+                    {transport.isPlaying ? 'Danach: ' : 'Play startet: '}
+                    <span className="font-semibold text-stage-text">{nextSongEntry.song.title}</span>
+                    {nextSongEntry.song.musicalKey ? (
+                      <span className="ml-2 font-bold text-stage-accent">{nextSongEntry.song.musicalKey}</span>
+                    ) : null}
+                  </>
+                ) : (
+                  'Kein Song mehr in der Setlist'
+                )}
+              </p>
+            </div>
+          ) : (
           <div className="min-w-0">
             <p className="text-sm uppercase tracking-widest text-stage-muted">Aktueller Song</p>
             <h2 className="truncate text-5xl font-black" data-testid="current-song-title">
@@ -131,7 +168,7 @@ export function PerformanceView() {
             {display?.notes ? (
               <p className="mt-1 whitespace-pre-line text-stage-warn">{display.notes}</p>
             ) : null}
-            {display?.afterwards ? (
+            {display && afterwards ? (
               <p
                 data-testid="performance-afterwards"
                 className={
@@ -140,10 +177,11 @@ export function PerformanceView() {
                     : 'mt-1 text-stage-muted'
                 }
               >
-                <span className="font-black text-stage-warn">DANACH:</span> {display.afterwards}
+                <span className="font-black text-stage-warn">DANACH:</span> {afterwards}
               </p>
             ) : null}
           </div>
+          )}
           <div className="text-right font-mono">
             <LiveBarBeat />
             <p className="mt-1 text-stage-muted tabular-nums">
@@ -153,7 +191,7 @@ export function PerformanceView() {
           </div>
         </div>
 
-        {currentSong ? (
+        {currentSong && !program ? (
           <div className="mt-5">
             <SongProgress song={currentSong} big />
           </div>
