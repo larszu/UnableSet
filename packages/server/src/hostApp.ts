@@ -36,7 +36,7 @@ import { MidiManager } from './midiMapping.js';
 import { readJsonWithBackup } from './util/atomicWrite.js';
 import { AblesetCompatServer } from './ablesetCompat.js';
 import { createSheetLibrary } from './sheets.js';
-import { ablaufSearchDirs, findAblaufCsvFiles, syncAblaufSetlists } from './ablaufImport.js';
+import { ablaufSearchDirs, findAblaufCsvFiles, syncAblaufSetlists, writeAblaufCsv } from './ablaufImport.js';
 import { watch, type FSWatcher } from 'node:fs';
 
 export interface HostAppOptions {
@@ -115,6 +115,8 @@ export function createHostApp(options: HostAppOptions): HostApp {
       );
     }
   };
+  /** Pro Host-Lauf nur ein Backup je CSV (vor dem ersten Zurückschreiben). */
+  const csvBackedUp = new Set<string>();
   let ablaufTimer: NodeJS.Timeout | null = null;
   const ablaufWatchers: FSWatcher[] = [];
   const scheduleAblaufSync = () => {
@@ -554,12 +556,29 @@ export function createHostApp(options: HostAppOptions): HostApp {
       // --- Setlist-Editor ---
       case 'setlistUpdate': {
         const previous = store.getSetlists().find((setlist) => setlist.id === message.setlist.id);
-        const updated: Setlist = {
-          // Herkunft (Ablauf-CSV) behalten, auch wenn ein Client sie nicht mitschickt
+        const { source: _clientSource, ...fromClient } = message.setlist;
+        let updated: Setlist = {
+          ...fromClient,
+          // Herkunft (Ablauf-CSV) kennt nur der Host — ein Client-Stand kann veraltet sein
           ...(previous?.source ? { source: previous.source } : {}),
-          ...message.setlist,
           entries: normalizeSetlistEntries(message.setlist.entries),
         };
+        // Änderungen aus der App in die Ablauf-CSV zurückschreiben
+        if (options.dataDir && updated.source) {
+          try {
+            const result = writeAblaufCsv(options.dataDir, updated, store.getSongs(), csvBackedUp);
+            if (result.status === 'written') {
+              updated = { ...updated, source: { ...updated.source!, hash: result.hash } };
+              if (result.backup) log(`Ablauf-CSV: Original gesichert → ${result.backup}`);
+              log(`Ablauf-CSV aktualisiert: ${result.path}`);
+            } else if (result.status === 'conflict') {
+              log(`Ablauf-CSV wurde extern geändert — nicht überschrieben, wird neu eingelesen: ${result.path}`);
+              scheduleAblaufSync();
+            }
+          } catch (error) {
+            log(`Ablauf-CSV zurückschreiben fehlgeschlagen: ${(error as Error).message}`);
+          }
+        }
         const setlists = store.getSetlists().map((setlist) =>
           setlist.id === updated.id ? updated : setlist,
         );

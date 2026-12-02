@@ -149,8 +149,11 @@ export function NamingHelpDialog({ onClose }: { onClose: () => void }) {
           <p className="text-sm text-stage-muted">
             Eine Datei <code className="font-mono">ablauf….csv</code> im UnableSet-Datenordner oder im
             Live-Projektordner wird automatisch zur Setlist. Spalten:{' '}
-            <code className="font-mono">Titel; Tonart; Ending; Notizen; Danach; Sheet; Stop</code>. „Danach" legt
-            zusätzlich einen Programmpunkt an. Ändert sich die Datei, wird die Setlist neu importiert.
+            <code className="font-mono">Programm; Titel; Tonart; Ending; Notizen; Danach; Sheet; Stop; Sections</code>.
+            Zeilen nur mit „Programm" sind Programmpunkte; „Sections" z. B.{' '}
+            <code className="font-mono">Intro: nur Klavier | Chorus#2: leise</code>. Änderungen in der App schreibt
+            UnableSet zurück (Original vorher in <code className="font-mono">csv-backup/</code>); änderst du die
+            Datei selbst, wird die Setlist neu eingelesen.
           </p>
         </section>
 

@@ -4,15 +4,23 @@
  * ohne Import-Dialog zur Setlist. Unbekannte Titel werden – wie beim
  * manuellen Import ohne Entscheidung – markierte Programmpunkte.
  *
- * Die Setlist (`setlists.json`) bleibt der gespeicherte Stand: Änderungen in
- * der App bleiben erhalten, solange die CSV gleich bleibt. Ändert sich die
- * Datei (anderer Inhalt), gewinnt die CSV und die Setlist wird neu gebaut.
+ * Beide Richtungen: Änderungen in der App schreibt der Host in die CSV zurück
+ * (`writeAblaufCsv`, Original vorher nach `csv-backup/`). Ändert jemand die
+ * Datei von außen (anderer Inhalt als zuletzt gelesen/geschrieben), gewinnt
+ * die CSV und die Setlist wird neu gebaut.
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { parseCsvLine, parseSetlistRowsFromCsv, setlistFromCsv, type Setlist, type Song } from '@unableset/shared';
+import {
+  parseCsvLine,
+  parseSetlistRowsFromCsv,
+  setlistFromCsv,
+  setlistToAblaufCsv,
+  type Setlist,
+  type Song,
+} from '@unableset/shared';
 
 const ABLAUF_FILE = /^ablauf.*\.csv$/i;
 /** Kopfzeile muss eine Titel-Spalte haben (der Parser nähme sonst Spalte 1). */
@@ -130,4 +138,57 @@ export function syncAblaufSetlists(
     changed.push({ setlist, unmatched: result.unmatched, reimported: existing !== undefined });
   }
   return { setlists: nextSetlists, activeSetlistId: nextActive, changed };
+}
+
+function hashOf(text: string): string {
+  return createHash('sha1').update(text).digest('hex');
+}
+
+function timestamp(date = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
+}
+
+export type AblaufWriteResult =
+  | { status: 'written'; path: string; hash: string; backup?: string }
+  | { status: 'unchanged'; path: string; hash: string }
+  /** Datei wurde von außen geändert und noch nicht eingelesen — nicht überschreiben. */
+  | { status: 'conflict'; path: string }
+  | { status: 'missing' };
+
+/**
+ * Setlist mit `source` zurück in ihre Ablauf-CSV schreiben. Vor dem ersten
+ * Überschreiben pro Datei und Host-Lauf wird das Original nach
+ * `<dataDir>/csv-backup/<name>.<Zeitstempel>.csv` kopiert (Unterordner, damit
+ * die Kopie nicht selbst als Ablauf eingelesen wird).
+ */
+export function writeAblaufCsv(
+  dataDir: string,
+  setlist: Setlist,
+  songs: Song[],
+  backedUp: Set<string>,
+): AblaufWriteResult {
+  const source = setlist.source;
+  if (!source) return { status: 'missing' };
+  const file = findAblaufCsvFiles(ablaufSearchDirs(dataDir)).find((candidate) => candidate.file === source.file);
+  if (!file) return { status: 'missing' };
+  if (file.hash !== source.hash) return { status: 'conflict', path: file.path };
+
+  const csv = setlistToAblaufCsv(setlist, songs);
+  const hash = hashOf(csv);
+  if (hash === file.hash) return { status: 'unchanged', path: file.path, hash };
+
+  let backup: string | undefined;
+  if (!backedUp.has(file.path)) {
+    const backupDir = join(dataDir, 'csv-backup');
+    mkdirSync(backupDir, { recursive: true });
+    backup = join(backupDir, `${file.file.replace(/\.csv$/i, '')}.${timestamp()}.csv`);
+    copyFileSync(file.path, backup);
+    backedUp.add(file.path);
+  }
+  // Atomar: erst tmp (passt nicht auf ablauf*.csv), dann umbenennen
+  const tmp = join(dirname(file.path), `.${file.file}.tmp`);
+  writeFileSync(tmp, csv, 'utf8');
+  renameSync(tmp, file.path);
+  return { status: 'written', path: file.path, hash, ...(backup ? { backup } : {}) };
 }

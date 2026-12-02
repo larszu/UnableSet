@@ -48,6 +48,35 @@ const FIELD_HEADERS: Record<Exclude<keyof CsvSongFields, 'stopAfter'>, string[]>
   sheet: ['sheet', 'pdf'],
 };
 
+/**
+ * Spalte „Sections": Notizen pro Section, `Intro: nur Klavier | Chorus#2: leise`.
+ * Schlüssel wie `sectionNoteKey` (ohne `#n` = erstes Vorkommen).
+ */
+const SECTION_HEADERS = ['sections', 'section-notizen', 'section notizen', 'sectionnotizen', 'abschnitte'];
+
+/** `Intro: nur Klavier | Chorus#2: leise` → { 'Intro#1': 'nur Klavier', 'Chorus#2': 'leise' } */
+export function parseSectionNotesCell(cell: string): Record<string, string> {
+  const notes: Record<string, string> = {};
+  for (const part of cell.split('|')) {
+    const colon = part.indexOf(':');
+    if (colon <= 0) continue;
+    const rawKey = part.slice(0, colon).trim();
+    const text = part.slice(colon + 1).trim();
+    if (!rawKey) continue;
+    const key = /#\d+$/.test(rawKey) ? rawKey : `${rawKey}#1`;
+    notes[key] = text;
+  }
+  return notes;
+}
+
+/** Gegenstück zu `parseSectionNotesCell` (`#1` wird weggelassen, `|` im Text ersetzt). */
+export function formatSectionNotesCell(notes: Record<string, string> | undefined): string {
+  if (!notes) return '';
+  return Object.entries(notes)
+    .map(([key, text]) => `${key.replace(/#1$/, '')}: ${text.replace(/\|/g, '/').replace(/\s*\n\s*/g, ' ')}`)
+    .join(' | ');
+}
+
 /** Spalte „Stop": ja/x/1 → Playback hält am Songende an, nein/0 → läuft weiter. */
 const STOP_HEADERS = ['stop', 'stopp', 'anhalten'];
 const YES = /^(ja|j|yes|y|x|1|true|stop|stopp)$/i;
@@ -67,6 +96,8 @@ export interface CsvSetlistRow {
   derived?: true;
   /** Text der PROGRAMM-Spalte (z. B. „Song 1 - OPENER / Video"). */
   label?: string;
+  /** Spalte „Sections": Notizen pro Section (Schlüssel wie `sectionNoteKey`). */
+  sectionNotes?: Record<string, string>;
 }
 
 // ---------------------------------------------------------------------------
@@ -287,6 +318,7 @@ function parseTable(csv: string): ParsedTable {
     .map(([field, names]) => [field, header.findIndex((name) => names.includes(name))] as const)
     .filter(([, index]) => index >= 0);
   const stopColumn = header.findIndex((name) => STOP_HEADERS.includes(name));
+  const sectionColumn = header.findIndex((name) => SECTION_HEADERS.includes(name));
   const hasEndingColumn = columns.some(([field]) => field === 'ending');
 
   const rows: CsvSetlistRow[] = [];
@@ -318,7 +350,13 @@ function parseTable(csv: string): ParsedTable {
       rows.push({ title: label, program: true, fields: notes ? { notes } : {} });
       continue;
     }
-    rows.push({ title, fields, ...(label ? { label } : {}) });
+    const sectionNotes = sectionColumn >= 0 ? parseSectionNotesCell(cells[sectionColumn] ?? '') : {};
+    rows.push({
+      title,
+      fields,
+      ...(label ? { label } : {}),
+      ...(Object.keys(sectionNotes).length > 0 ? { sectionNotes } : {}),
+    });
   }
 
   // Ablauf-CSV ohne eigene Programmzeilen: `Danach` ergibt den Programmpunkt
@@ -515,6 +553,7 @@ export interface ImportPlanRow {
   candidates: string[];
   reason?: string;
   derived?: boolean;
+  sectionNotes?: Record<string, string>;
 }
 
 export interface ImportPlan {
@@ -568,6 +607,7 @@ export function planSetlistImport(csv: string, songs: Song[]): ImportPlan {
       songIds: result.songIds,
       candidates: result.candidates,
       ...(result.reason ? { reason: result.reason } : {}),
+      ...(row.sectionNotes ? { sectionNotes: row.sectionNotes } : {}),
     };
   });
   return { rows, inferStops: table.hasProgramColumn && !table.hasStopColumn };
@@ -657,6 +697,7 @@ export function entriesFromPlan(
       if (afterwards && last) overrides.afterwards = afterwards;
       const entry: SongSetlistEntry = { entryId: `imp-${entries.length}-${songId}`, songId };
       if (Object.keys(overrides).length > 0) entry.overrides = overrides;
+      if (row.sectionNotes) entry.sectionNotes = { ...row.sectionNotes };
       entries.push(entry);
       created.push(entry);
     });
