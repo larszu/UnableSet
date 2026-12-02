@@ -99,6 +99,11 @@ describe('buildSongsFromCuePoints – Sections', () => {
     expect(songs[1].sections).toEqual([]);
   });
 
+  it('{…} an einer Section wird zur Section-Notiz', () => {
+    const songs = buildSongsFromCuePoints([cue('Song A', 0), cue('>Chorus {nur Klavier}', 16)], 32);
+    expect(songs[0].sections.find((section) => section.name === 'Chorus')?.note).toBe('nur Klavier');
+  });
+
   it('implizite Anfangs-Section, wenn die erste Section später beginnt', () => {
     const songs = buildSongsFromCuePoints([cue('Song A', 0), cue('>Drop', 32)], 64);
     expect(songs[0].sections.map((s) => [s.name, s.startBeat, s.lengthBeats])).toEqual([

@@ -9,6 +9,7 @@ import {
   afterwardsForEntry,
   findSongAtBeat,
   isProgramEntry,
+  isSongEntry,
   sectionAtBeat,
   songBarBeat,
 } from '@unableset/shared';
@@ -25,6 +26,8 @@ import { formatBeatsAsDuration, formatTimecode } from '../format.js';
 import { SongProgress } from '../components/SongProgress.js';
 import { TransportControls } from '../components/TransportControls.js';
 import { PerformanceSetlist } from '../components/PerformanceSetlist.js';
+import { InlineEdit } from '../components/InlineEdit.js';
+import { setProgramField, setSectionNote, setSongOverride } from '../setlistEdit.js';
 import { announceSong } from '../tts.js';
 import { useLivePosition } from '../hooks/useLivePosition.js';
 
@@ -89,12 +92,28 @@ export function PerformanceView() {
   const ttsEnabled = state.ttsEnabled;
 
   const display = program ? undefined : (resolvedCurrent ?? currentSong);
+  const activeSetlist = selectActiveSetlist(state);
   const afterwards = display
-    ? afterwardsForEntry(selectActiveSetlist(state)?.entries ?? [], currentEntry?.entryId, display)
+    ? afterwardsForEntry(activeSetlist?.entries ?? [], currentEntry?.entryId, display)
     : undefined;
-  const currentSection = currentSong
-    ? sectionAtBeat(currentSong, transport.positionBeats)
+  // Song mit Setlist-Notizen (Section-Notizen), solange der Eintrag zum laufenden Song passt
+  const progressSong =
+    resolvedCurrent && currentSong && resolvedCurrent.id === currentSong.id ? resolvedCurrent : currentSong;
+  const currentSection = progressSong
+    ? sectionAtBeat(progressSong, transport.positionBeats)
     : undefined;
+
+  // Probemodus: nur bearbeitbar, was zu einem Eintrag der aktiven Setlist gehört
+  const rehearsal = state.rehearsalMode && !state.locked && activeSetlist !== undefined;
+  const songEntryId =
+    rehearsal && !program && isSongEntry(currentEntry) && resolvedCurrent && display === resolvedCurrent
+      ? currentEntry.entryId
+      : undefined;
+  const canEditSong = songEntryId !== undefined;
+  const canEditSection = canEditSong && progressSong === resolvedCurrent && currentSong !== undefined;
+  const editSong = (key: 'description' | 'notes' | 'ending' | 'afterwards', value: string) => {
+    if (activeSetlist && songEntryId) setSongOverride(activeSetlist, songEntryId, key, value);
+  };
   const songRemaining = currentSong && !program
     ? Math.max(0, currentSong.startBeat + currentSong.lengthBeats - transport.positionBeats)
     : 0;
@@ -122,17 +141,35 @@ export function PerformanceView() {
           {program ? (
             <div className="min-w-0 flex-1" data-testid="performance-program">
               <p className="text-sm font-bold uppercase tracking-widest text-stage-warn">Programmpunkt</p>
-              <h2 className="text-5xl font-black" data-testid="current-song-title">
-                {program.title || 'Programmpunkt'}
-              </h2>
-              {program.notes ? (
+              <InlineEdit
+                value={program.title}
+                editable={rehearsal}
+                placeholder="Titel"
+                inputClassName="text-3xl font-black"
+                testId="edit-program-title"
+                onSave={(value) => activeSetlist && setProgramField(activeSetlist, program.entryId, 'title', value)}
+              >
+                <h2 className="text-5xl font-black" data-testid="current-song-title">
+                  {program.title || 'Programmpunkt'}
+                </h2>
+              </InlineEdit>
+              <InlineEdit
+                value={program.notes ?? ''}
+                editable={rehearsal}
+                multiline
+                placeholder="Notizen zum Programmpunkt"
+                className="mt-3"
+                inputClassName="text-xl"
+                testId="edit-program-notes"
+                onSave={(value) => activeSetlist && setProgramField(activeSetlist, program.entryId, 'notes', value)}
+              >
                 <p
                   className="mt-3 whitespace-pre-line rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold"
                   data-testid="performance-program-notes"
                 >
                   {program.notes}
                 </p>
-              ) : null}
+              </InlineEdit>
               <p className="mt-3 text-lg text-stage-muted" data-testid="performance-program-next">
                 {nextSongEntry ? (
                   <>
@@ -148,46 +185,122 @@ export function PerformanceView() {
               </p>
             </div>
           ) : (
-          <div className="min-w-0">
-            <p className="text-sm uppercase tracking-widest text-stage-muted">Aktueller Song</p>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm uppercase tracking-widest text-stage-muted">
+              Aktueller Song
+              {canEditSong ? (
+                <span className="ml-3 rounded bg-stage-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-stage-accent">
+                  PROBEMODUS · Klick auf Text bearbeitet
+                </span>
+              ) : null}
+            </p>
             <h2 className="truncate text-5xl font-black" data-testid="current-song-title">
               {display?.title ?? '–'}
             </h2>
-            <p className="mt-2 text-lg text-stage-muted">
-              {currentSection ? (
-                <>
-                  <span className="font-semibold text-stage-accent">{currentSection.name}</span>
-                  {' · '}
-                </>
-              ) : null}
-              {display?.description ?? ''}
-            </p>
-            {display?.musicalKey || display?.ending ? (
-              <p className="mt-1 text-lg">
-                {display.musicalKey ? (
-                  <span className="mr-4 font-bold text-stage-accent">{display.musicalKey}</span>
+            {canEditSong ? (
+              <>
+                {currentSection ? (
+                  <p className="mt-2 text-lg font-semibold text-stage-accent">{currentSection.name}</p>
                 ) : null}
-                {display.ending ? (
-                  <span>
-                    <span className="font-bold text-stage-warn">ENDING:</span> {display.ending}
-                  </span>
+                <InlineEdit
+                  value={display?.description ?? ''}
+                  editable
+                  placeholder="Beschreibung"
+                  className="mt-1 text-lg text-stage-muted"
+                  testId="edit-description"
+                  onSave={(value) => editSong('description', value)}
+                >
+                  <p className="text-lg text-stage-muted">{display?.description}</p>
+                </InlineEdit>
+              </>
+            ) : (
+              <p className="mt-2 text-lg text-stage-muted">
+                {currentSection ? (
+                  <>
+                    <span className="font-semibold text-stage-accent">{currentSection.name}</span>
+                    {display?.description ? ' · ' : null}
+                  </>
                 ) : null}
+                {display?.description ?? ''}
               </p>
-            ) : null}
-            {display?.notes ? (
-              <p className="mt-1 whitespace-pre-line text-stage-warn">{display.notes}</p>
-            ) : null}
-            {display && afterwards ? (
-              <p
-                data-testid="performance-afterwards"
-                className={
-                  afterwardsDue(display, transport.positionBeats)
-                    ? 'mt-3 rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold'
-                    : 'mt-1 text-stage-muted'
+            )}
+            {currentSection && (currentSection.note || canEditSection) ? (
+              <InlineEdit
+                value={currentSection.note ?? ''}
+                editable={canEditSection}
+                multiline
+                placeholder={`Notiz für „${currentSection.name}"`}
+                className="mt-3"
+                inputClassName="text-xl"
+                testId="edit-section-note"
+                onSave={(value) =>
+                  activeSetlist &&
+                  songEntryId &&
+                  currentSong &&
+                  setSectionNote(activeSetlist, songEntryId, currentSong, currentSection, value)
                 }
               >
-                <span className="font-black text-stage-warn">DANACH:</span> {afterwards}
-              </p>
+                <p
+                  className="mt-3 whitespace-pre-line rounded-xl border-2 border-stage-accent bg-stage-accent/10 px-3 py-2 text-2xl font-semibold"
+                  data-testid="performance-section-note"
+                >
+                  <span className="mr-3 text-sm font-bold uppercase tracking-wider text-stage-accent">
+                    {currentSection.name}
+                  </span>
+                  {currentSection.note}
+                </p>
+              </InlineEdit>
+            ) : null}
+            {display?.musicalKey || display?.ending || canEditSong ? (
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-4 text-lg">
+                {display?.musicalKey ? (
+                  <span className="font-bold text-stage-accent">{display.musicalKey}</span>
+                ) : null}
+                <InlineEdit
+                  value={display?.ending ?? ''}
+                  editable={canEditSong}
+                  placeholder="Ending"
+                  className="w-auto min-w-48 flex-1"
+                  testId="edit-ending"
+                  onSave={(value) => editSong('ending', value)}
+                >
+                  <span>
+                    <span className="font-bold text-stage-warn">ENDING:</span> {display?.ending}
+                  </span>
+                </InlineEdit>
+              </div>
+            ) : null}
+            <InlineEdit
+              value={display?.notes ?? ''}
+              editable={canEditSong}
+              multiline
+              placeholder="Notizen"
+              className="mt-1"
+              testId="edit-notes"
+              onSave={(value) => editSong('notes', value)}
+            >
+              <p className="mt-1 whitespace-pre-line text-stage-warn">{display?.notes}</p>
+            </InlineEdit>
+            {display && (afterwards || canEditSong) ? (
+              <InlineEdit
+                value={afterwards ?? ''}
+                editable={canEditSong}
+                placeholder="Danach (z. B. BEGRÜSSUNG – emotional begleiten)"
+                className="mt-1"
+                testId="edit-afterwards"
+                onSave={(value) => editSong('afterwards', value)}
+              >
+                <p
+                  data-testid="performance-afterwards"
+                  className={
+                    afterwardsDue(display, transport.positionBeats)
+                      ? 'mt-3 rounded-xl border-2 border-stage-warn bg-stage-warn/15 px-3 py-2 text-2xl font-semibold'
+                      : 'mt-1 text-stage-muted'
+                  }
+                >
+                  <span className="font-black text-stage-warn">DANACH:</span> {afterwards}
+                </p>
+              </InlineEdit>
             ) : null}
           </div>
           )}
@@ -202,7 +315,7 @@ export function PerformanceView() {
 
         {currentSong && !program ? (
           <div className="mt-5">
-            <SongProgress song={currentSong} big />
+            <SongProgress song={progressSong ?? currentSong} big />
           </div>
         ) : null}
 

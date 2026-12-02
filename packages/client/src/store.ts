@@ -39,6 +39,8 @@ interface LocalPrefs {
   ttsEnabled: boolean;
   /** Setlist neben/unter der Performance-Ansicht (Standard: an). */
   performanceSetlist: boolean;
+  /** Probemodus: Notizen in der Performance-Ansicht per Klick bearbeiten. */
+  rehearsalMode: boolean;
 }
 
 const DEFAULT_PREFS: LocalPrefs = {
@@ -46,6 +48,7 @@ const DEFAULT_PREFS: LocalPrefs = {
   locked: false,
   ttsEnabled: false,
   performanceSetlist: true,
+  rehearsalMode: false,
 };
 
 const PREFS_KEY = 'unableset-prefs';
@@ -92,6 +95,7 @@ interface AppState {
   locked: boolean;
   ttsEnabled: boolean;
   performanceSetlist: boolean;
+  rehearsalMode: boolean;
   /** Setlist-Bearbeiten (Reihenfolge, Einträge) — startet immer gesperrt, nicht gespeichert. */
   setlistEditing: boolean;
 
@@ -102,6 +106,7 @@ interface AppState {
   setLocked(locked: boolean): void;
   setTtsEnabled(enabled: boolean): void;
   setPerformanceSetlist(enabled: boolean): void;
+  setRehearsalMode(enabled: boolean): void;
   setSetlistEditing(editing: boolean): void;
 }
 
@@ -130,6 +135,7 @@ export const useAppStore = create<AppState>((set) => ({
   locked: prefs.locked,
   ttsEnabled: prefs.ttsEnabled,
   performanceSetlist: prefs.performanceSetlist,
+  rehearsalMode: prefs.rehearsalMode,
   setlistEditing: false,
 
   setConnection: (connection) => set({ connection }),
@@ -212,6 +218,10 @@ export const useAppStore = create<AppState>((set) => ({
   },
   setPerformanceSetlist: (performanceSetlist) => {
     set({ performanceSetlist });
+    persistPrefs();
+  },
+  setRehearsalMode: (rehearsalMode) => {
+    set({ rehearsalMode });
     persistPrefs();
   },
   setSetlistEditing: (setlistEditing) => set({ setlistEditing }),
@@ -297,6 +307,6 @@ export function selectTotalBeats(state: AppState): number {
 }
 
 function persistPrefs(): void {
-  const { view, locked, ttsEnabled, performanceSetlist } = useAppStore.getState();
-  savePrefs({ view, locked, ttsEnabled, performanceSetlist });
+  const { view, locked, ttsEnabled, performanceSetlist, rehearsalMode } = useAppStore.getState();
+  savePrefs({ view, locked, ttsEnabled, performanceSetlist, rehearsalMode });
 }

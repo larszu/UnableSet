@@ -34,7 +34,7 @@ export function SongProgress({ song, big = false }: { song: Song; big?: boolean 
               key={section.id}
               type="button"
               disabled={locked}
-              title={section.name}
+              title={section.note ? `${section.name}: ${section.note}` : section.name}
               onClick={() =>
                 send({ type: 'queue', songId: song.id, sectionId: section.id })
               }
@@ -55,6 +55,16 @@ export function SongProgress({ song, big = false }: { song: Song; big?: boolean 
                 {isLooped ? '↻ ' : ''}
                 {section.name}
               </span>
+              {big && section.note ? (
+                <span
+                  className={`absolute inset-x-1 bottom-1 truncate text-[11px] leading-tight ${
+                    isCurrent ? 'text-stage-text' : 'text-stage-muted'
+                  }`}
+                  data-testid="section-note-mini"
+                >
+                  {section.note}
+                </span>
+              ) : null}
             </button>
           );
         })}

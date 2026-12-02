@@ -31,6 +31,8 @@ export function SettingsView() {
   const ttsEnabled = useAppStore((s) => s.ttsEnabled);
   const performanceSetlist = useAppStore((s) => s.performanceSetlist);
   const setPerformanceSetlist = useAppStore((s) => s.setPerformanceSetlist);
+  const rehearsalMode = useAppStore((s) => s.rehearsalMode);
+  const setRehearsalMode = useAppStore((s) => s.setRehearsalMode);
   const setTtsEnabled = useAppStore((s) => s.setTtsEnabled);
   const clockRules = useAppStore((s) => s.clockRules);
   const bridge = useAppStore((s) => s.bridge);
@@ -121,6 +123,12 @@ export function SettingsView() {
       </Card>
 
       <Card title="Dieses Gerät">
+        <Toggle
+          label="Probemodus: Beschreibung, Notizen und Section-Notizen in der Performance-Ansicht per Klick bearbeiten"
+          testId="rehearsal-toggle"
+          checked={rehearsalMode}
+          onChange={setRehearsalMode}
+        />
         <Toggle
           label="Setlist in der Performance-Ansicht (scrollt mit, Tippen springt)"
           testId="performance-setlist-toggle"

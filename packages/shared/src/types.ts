@@ -40,6 +40,11 @@ export interface Section {
   color?: string;
   loop?: SectionLoop;
   guideTracks?: string[];
+  /**
+   * Notiz zur Section („nur Klavier", „2x"). Vorgabe aus `{…}` im Locator-
+   * bzw. Clip-Namen; die Setlist (`sectionNotes`) hat Vorrang.
+   */
+  note?: string;
 }
 
 /** Zeitlich verankerte Lyric-Zeile (aus MIDI-Clips auf Lyrics-Tracks). */
@@ -96,6 +101,11 @@ export interface SongSetlistEntry {
   kind?: 'song';
   songId: SongId;
   overrides?: Partial<Song>;
+  /**
+   * Notizen pro Section, Schlüssel aus `sectionNoteKey` („Chorus#2"). Ein
+   * leerer Text blendet eine Vorgabe aus dem Locator aus.
+   */
+  sectionNotes?: Record<string, string>;
   setGroup?: string;
 }
 
@@ -379,14 +389,40 @@ export const INITIAL_ENGINE: EngineState = {
   playedEntryIds: [],
 };
 
+/**
+ * Stabiler Schlüssel für Section-Notizen: Name plus wievieltes Vorkommen im
+ * Song („Chorus#2"). Übersteht neu geladene Locators und verschobene Songs,
+ * anders als die Section-ID (Index bzw. Startbeat).
+ */
+export function sectionNoteKey(song: Pick<Song, 'sections'>, section: Pick<Section, 'id' | 'name'>): string {
+  const name = section.name.trim().toLowerCase();
+  let occurrence = 0;
+  for (const candidate of song.sections) {
+    if (candidate.name.trim().toLowerCase() === name) occurrence += 1;
+    if (candidate.id === section.id) break;
+  }
+  return `${section.name.trim()}#${Math.max(1, occurrence)}`;
+}
+
 /** Wendet Setlist-Overrides auf einen Song an (Projekt bleibt unangetastet). */
 export function songWithOverrides(song: Song, entry: SetlistEntry | undefined): Song {
-  if (!isSongEntry(entry) || !entry.overrides) return song;
+  if (!isSongEntry(entry) || (!entry.overrides && !entry.sectionNotes)) return song;
   const merged: Song = { ...song };
-  for (const [key, value] of Object.entries(entry.overrides)) {
+  for (const [key, value] of Object.entries(entry.overrides ?? {})) {
     if (value !== undefined) {
       (merged as unknown as Record<string, unknown>)[key] = value;
     }
+  }
+  const notes = entry.sectionNotes;
+  if (notes && Object.keys(notes).length > 0) {
+    merged.sections = song.sections.map((section) => {
+      const note = notes[sectionNoteKey(song, section)];
+      if (note === undefined) return section;
+      const next = { ...section };
+      if (note.trim()) next.note = note.trim();
+      else delete next.note;
+      return next;
+    });
   }
   return merged;
 }

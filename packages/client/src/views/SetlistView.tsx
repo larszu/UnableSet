@@ -7,10 +7,12 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { autoSheetFile, isProgramEntry, oscMessagesToText, parseOscLines } from '@unableset/shared';
+import { withSectionNote } from '../setlistEdit.js';
 import type { ProgramSetlistEntry, Setlist, SetlistEntry, Song, SongSetlistEntry } from '@unableset/shared';
 import {
   resolveEntry,
   selectActiveSetlist,
+  selectSongById,
   useAppStore,
 } from '../store.js';
 import { send } from '../ws.js';
@@ -338,6 +340,8 @@ function EntryRow({
   const locked = useAppStore((s) => s.locked);
   const canEdit = useCanEditSetlist();
   const bpm = useAppStore((s) => s.transport.bpm);
+  // Song ohne Setlist-Overrides: Basis für Section-Notiz-Schlüssel und Live-Vorgaben
+  const liveSong = useAppStore((s) => selectSongById(s, entry.songId));
 
   const isCurrent = engine.currentEntryId === entry.entryId;
   const isQueued = engine.queued?.entryId === entry.entryId ||
@@ -515,6 +519,35 @@ function EntryRow({
             defaultValue={song.notes ?? ''}
             onCommit={(value) => patchOverrides({ notes: value })}
           />
+          {song.sections.length > 0 && liveSong ? (
+            <div className="space-y-1.5" data-testid={`entry-section-notes-${index}`}>
+              <span className="text-xs uppercase tracking-wider text-stage-muted">
+                Section-Notizen (erscheinen im Balken und groß, solange die Section läuft)
+              </span>
+              {song.sections.map((section) => (
+                <label key={section.id} className="flex items-center gap-2 text-sm">
+                  <span className="w-28 shrink-0 truncate font-semibold text-stage-accent">{section.name}</span>
+                  <input
+                    defaultValue={section.note ?? ''}
+                    placeholder="z. B. nur Klavier, 2x"
+                    onBlur={(event) => {
+                      if (event.target.value.trim() !== (section.note ?? '')) {
+                        const value = event.target.value;
+                        onUpdate((entries) =>
+                          entries.map((candidate) =>
+                            candidate.entryId === entry.entryId
+                              ? withSectionNote(candidate, liveSong, section, value)
+                              : candidate,
+                          ),
+                        );
+                      }
+                    }}
+                    className="min-w-0 flex-1 rounded-lg border border-stage-border bg-stage-surface-2 p-2 text-base sm:text-sm"
+                  />
+                </label>
+              ))}
+            </div>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block text-sm">
               <span className="text-xs uppercase tracking-wider text-stage-muted">Tonart</span>

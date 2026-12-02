@@ -150,6 +150,8 @@ function attachSections(songs: Song[], sorted: ParsedCue[]): void {
       };
       const loop = sectionLoopFromFlags(parsed.flags);
       if (loop) section.loop = loop;
+      // `>Chorus {nur Klavier}` → Vorgabe für die Section-Notiz
+      if (parsed.description) section.note = parsed.description;
       sections.push(section);
     }
     song.sections = sections;

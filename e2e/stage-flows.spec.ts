@@ -230,3 +230,49 @@ test('Ablauf-Import mit Programmpunkt: Stopp zeigt die Begrüßung, Play startet
   await page.getByTestId('btn-stop').click();
   await expect(page.getByText('STOPPED')).toBeVisible();
 });
+
+test('Probemodus: Notizen und Section-Notiz direkt in der Performance-Ansicht bearbeiten', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('btn-stop').click();
+  await page.getByTestId('tab-setlist').click();
+  await page.getByTestId('setlist-select').selectOption({ label: 'Alle Songs' });
+  await page.getByTestId('entry-queue-0').click(); // Neonlicht, Playhead im Intro
+
+  // Ohne Probemodus nichts bearbeitbar
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('edit-notes')).toHaveCount(0);
+
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').check();
+  await page.getByTestId('tab-performance').click();
+
+  // Song-Notiz: Klick, tippen, ⌘/Strg+Enter
+  await page.getByTestId('edit-notes').click();
+  await page.getByTestId('edit-notes-input').fill('Probe: Einsatz Chor nach 4 Takten');
+  await page.getByTestId('edit-notes-input').press('Control+Enter');
+  await expect(page.getByTestId('edit-notes')).toContainText('Probe: Einsatz Chor nach 4 Takten');
+
+  // Esc verwirft
+  await page.getByTestId('edit-ending').click();
+  await page.getByTestId('edit-ending-input').fill('verworfen');
+  await page.getByTestId('edit-ending-input').press('Escape');
+  await expect(page.getByTestId('edit-ending')).not.toContainText('verworfen');
+
+  // Section-Notiz: groß in der Ansicht und klein im Balken
+  await page.getByTestId('edit-section-note').click();
+  await page.getByTestId('edit-section-note-input').fill('nur Klavier, leise');
+  await page.getByTestId('edit-section-note-input').press('Control+Enter');
+  await expect(page.getByTestId('performance-section-note')).toContainText('nur Klavier, leise');
+  await expect(page.getByTestId('section-note-mini').first()).toHaveText('nur Klavier, leise');
+
+  // Bleibt nach einem Reload (gespeichert am Setlist-Eintrag)
+  await page.reload();
+  await expect(page.getByTestId('performance-section-note')).toContainText('nur Klavier, leise');
+
+  // Probemodus wieder aus: Text bleibt sichtbar, aber nicht mehr klickbar
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('rehearsal-toggle').uncheck();
+  await page.getByTestId('tab-performance').click();
+  await expect(page.getByTestId('edit-notes')).toHaveCount(0);
+  await expect(page.getByTestId('performance-view').getByText('Probe: Einsatz Chor nach 4 Takten').first()).toBeVisible();
+});
