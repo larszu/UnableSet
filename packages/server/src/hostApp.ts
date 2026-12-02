@@ -514,6 +514,9 @@ export function createHostApp(options: HostAppOptions): HostApp {
       case 'clearQueue':
         engine.clearQueue();
         break;
+      case 'jumpNextBar':
+        engine.jumpAtNextBar();
+        break;
       case 'jumpNow':
         engine.jumpNow(timeSig());
         break;

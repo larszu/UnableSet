@@ -547,6 +547,23 @@ describe('SetlistEngine', () => {
       expect(engine.getState().queued).toBeUndefined();
 
     });
+
+    it('+LOOPFULL mit „Nächster Takt": springt an der nächsten Taktgrenze statt am Loop-Ende', () => {
+      tick(224.1);
+      engine.queue('a', 'e-a');
+      expect(engine.jumpAtNextBar()).toBe(true);
+      expect(engine.getState().queued?.atNextBar).toBe(true);
+      tick(228.5); // letzter Takt vor der Grenze 232
+      expect(bridge.actions).toContain('loop:0:232:true');
+      tick(231.9);
+      tick(0.1);
+      expect(engine.getState().queued).toBeUndefined();
+      expect(engine.getState().currentEntryId).toBe('e-a');
+    });
+
+    it('„Nächster Takt" ohne gecueten Song macht nichts', () => {
+      expect(engine.jumpAtNextBar()).toBe(false);
+    });
   });
 
   describe('Rückwärts-Sprung über die Loop-Klammer', () => {

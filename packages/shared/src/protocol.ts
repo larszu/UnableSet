@@ -49,6 +49,7 @@ export type ClientMessage =
   | { type: 'clearQueue' }
   /** Gequeueten Sprung sofort ausführen (ohne auf die Quantisierung zu warten). */
   | { type: 'jumpNow' }
+  | { type: 'jumpNextBar' }
   | { type: 'nextSong' }
   | { type: 'prevSong' }
   | { type: 'setJumpMode'; mode: JumpMode }
@@ -125,6 +126,7 @@ const CLIENT_MESSAGE_TYPES = new Set([
   'selectEntry',
   'clearQueue',
   'jumpNow',
+  'jumpNextBar',
   'nextSong',
   'prevSong',
   'setJumpMode',

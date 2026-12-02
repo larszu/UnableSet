@@ -325,6 +325,20 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   }
 
   /**
+   * Gecueten Sprung an der nächsten Taktgrenze ausführen statt erst an der
+   * Grenze des Jump-Modus (Section-/Songende, Ende eines +LOOPFULL-Durchlaufs).
+   * Wie der quantisierte Modus auch im Safe Mode erlaubt.
+   */
+  jumpAtNextBar(): boolean {
+    const queued = this.state.queued;
+    if (!queued) return false;
+    if (queued.atNextBar) return true;
+    this.state.queued = { ...queued, atNextBar: true };
+    this.emitChanged();
+    return true;
+  }
+
+  /**
    * Play/Continue aus dem Host (UI, Shortcuts, MIDI, OSC, Clock, AbleSet-
    * Compat). Bei stehendem Transport erst den gecueten Song sicher
    * anfahren, dann starten:
@@ -698,6 +712,8 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
    * „Section-Ende" statt Takt.
    */
   private jumpModeAt(song: Song | undefined, positionBeats: number): JumpMode {
+    // „Nächster Takt" für den gecueten Sprung schlägt Modus und +LOOPFULL
+    if (this.state.queued?.atNextBar) return 'quantized';
     const mode = this.state.jumpMode;
     if (mode !== 'quantized' && mode !== 'dynamic') return mode;
     const section = song ? sectionAtBeat(song, positionBeats) : undefined;

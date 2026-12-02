@@ -263,6 +263,11 @@ export interface QueuedJump {
   /** Eintrag in der aktiven Setlist, falls über die Setlist gecuet. */
   entryId?: string;
   sectionId?: string;
+  /**
+   * „Nächster Takt": springt an der nächsten Taktgrenze, egal welcher
+   * Jump-Modus gilt und auch aus einem +LOOPFULL-Loop heraus.
+   */
+  atNextBar?: true;
 }
 
 /** Zustand der Setlist-/Jump-Engine des Hosts. */

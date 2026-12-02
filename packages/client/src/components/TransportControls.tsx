@@ -13,6 +13,16 @@ export function TransportControls() {
   const engine = useAppStore((s) => s.engine);
   const locked = useAppStore((s) => s.locked);
   const queuedSong = useAppStore((s) => selectSongById(s, s.engine.queued?.songId));
+  // Läuft gerade ein +LOOPFULL-Loop? Dann warten Sprünge bis zum Ende des Durchlaufs
+  const loopFull = useAppStore((s) => {
+    const id = s.engine.loopSectionId;
+    if (!id) return false;
+    for (const song of s.songs) {
+      const section = song.sections.find((candidate) => candidate.id === id);
+      if (section) return section.loop?.mode === 'full';
+    }
+    return false;
+  });
 
   if (locked) {
     return (
@@ -77,11 +87,27 @@ export function TransportControls() {
             <span className="font-bold text-stage-warn">Gecuet:</span>{' '}
             <span className="font-semibold">{queuedSong?.title ?? engine.queued.songId}</span>
             <span className="ml-2 text-stage-muted">
-              Modus: {engine.jumpMode}
-              {transport.isPlaying ? ' — springt an der Grenze' : ''}
+              {engine.queued.atNextBar ? (
+                'springt am nächsten Takt'
+              ) : (
+                <>
+                  Modus: {engine.jumpMode}
+                  {loopFull ? ' · Loop läuft zu Ende' : ''}
+                  {transport.isPlaying ? ' — springt an der Grenze' : ''}
+                </>
+              )}
             </span>
           </span>
           <div className="ml-auto flex gap-2">
+            {transport.isPlaying && !engine.queued.atNextBar && (loopFull || engine.jumpMode !== 'quantized') ? (
+              <Button
+                testId="btn-jump-next-bar"
+                label="⤳ Nächster Takt"
+                ariaLabel="Am nächsten Takt springen"
+                variant="warn"
+                onClick={() => send({ type: 'jumpNextBar' })}
+              />
+            ) : null}
             <Button
               testId="btn-jump-now"
               label="⤳ Jetzt"
