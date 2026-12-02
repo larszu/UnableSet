@@ -198,21 +198,9 @@ export function PerformanceView() {
               {display?.title ?? '–'}
             </h2>
             {canEditSong ? (
-              <>
-                {currentSection ? (
-                  <p className="mt-2 text-lg font-semibold text-stage-accent">{currentSection.name}</p>
-                ) : null}
-                <InlineEdit
-                  value={display?.description ?? ''}
-                  editable
-                  placeholder="Beschreibung"
-                  className="mt-1 text-lg text-stage-muted"
-                  testId="edit-description"
-                  onSave={(value) => editSong('description', value)}
-                >
-                  <p className="text-lg text-stage-muted">{display?.description}</p>
-                </InlineEdit>
-              </>
+              currentSection ? (
+                <p className="mt-2 text-lg font-semibold text-stage-accent">{currentSection.name}</p>
+              ) : null
             ) : (
               <p className="mt-2 text-lg text-stage-muted">
                 {currentSection ? (
@@ -229,7 +217,7 @@ export function PerformanceView() {
                 value={currentSection.note ?? ''}
                 editable={canEditSection}
                 multiline
-                placeholder={`Notiz für „${currentSection.name}"`}
+                placeholder={`Notiz nur für diese Section („${currentSection.name}") – erscheint, solange sie läuft`}
                 className="mt-3"
                 inputClassName="text-xl"
                 testId="edit-section-note"
@@ -251,6 +239,18 @@ export function PerformanceView() {
                 </p>
               </InlineEdit>
             ) : null}
+            {canEditSong && display?.description ? (
+              <InlineEdit
+                value={display.description}
+                editable
+                placeholder="Song-Beschreibung"
+                className="mt-1 text-lg text-stage-muted"
+                testId="edit-description"
+                onSave={(value) => editSong('description', value)}
+              >
+                <p className="text-lg text-stage-muted">{display.description}</p>
+              </InlineEdit>
+            ) : null}
             {display?.musicalKey || display?.ending || canEditSong ? (
               <div className="mt-1 flex flex-wrap items-baseline gap-x-4 text-lg">
                 {display?.musicalKey ? (
@@ -259,7 +259,7 @@ export function PerformanceView() {
                 <InlineEdit
                   value={display?.ending ?? ''}
                   editable={canEditSong}
-                  placeholder="Ending"
+                  placeholder="Ending definieren"
                   className="w-auto min-w-48 flex-1"
                   testId="edit-ending"
                   onSave={(value) => editSong('ending', value)}
@@ -274,7 +274,7 @@ export function PerformanceView() {
               value={display?.notes ?? ''}
               editable={canEditSong}
               multiline
-              placeholder="Notizen"
+              placeholder="Song-Notiz (gilt für den ganzen Song)"
               className="mt-1"
               testId="edit-notes"
               onSave={(value) => editSong('notes', value)}
@@ -285,7 +285,7 @@ export function PerformanceView() {
               <InlineEdit
                 value={afterwards ?? ''}
                 editable={canEditSong}
-                placeholder="Danach (z. B. BEGRÜSSUNG – emotional begleiten)"
+                placeholder="Danach – was nach dem Song kommt (wird gegen Songende groß eingeblendet)"
                 className="mt-1"
                 testId="edit-afterwards"
                 onSave={(value) => editSong('afterwards', value)}
