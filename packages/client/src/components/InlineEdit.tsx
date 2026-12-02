@@ -82,7 +82,7 @@ export function InlineEdit({
       <div className={className}>
         {multiline ? <textarea rows={3} {...shared} /> : <input {...shared} />}
         <p className="mt-1 text-[11px] text-stage-muted">
-          {multiline ? '⌘/Strg+Enter speichern' : 'Enter speichern'} · Esc abbrechen · leer = Wert aus Live
+          {multiline ? '⌘/Strg+Enter speichern' : 'Enter speichern'} · Esc abbrechen · leer = löschen
         </p>
       </div>
     );
