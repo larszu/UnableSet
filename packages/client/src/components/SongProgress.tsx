@@ -4,7 +4,7 @@
  * nicht gesperrt).
  */
 
-import type { Song } from '@unableset/shared';
+import type { Section, Song } from '@unableset/shared';
 import { useAppStore } from '../store.js';
 import { send } from '../ws.js';
 
@@ -47,13 +47,17 @@ export function SongProgress({ song, big = false }: { song: Song; big?: boolean 
                     : 'bg-stage-surface-2 hover:bg-stage-border/60'
               }`}
             >
-              <span
-                className={`absolute inset-x-1 top-0.5 truncate text-[10px] font-semibold uppercase tracking-wide ${
-                  isCurrent ? 'text-stage-accent' : 'text-stage-muted'
-                }`}
-              >
-                {isLooped ? '↻ ' : ''}
-                {section.name}
+              <span className="absolute inset-x-1 top-0.5 flex min-w-0 items-center gap-1">
+                <span
+                  className={`truncate text-[10px] font-semibold uppercase tracking-wide ${
+                    isCurrent ? 'text-stage-accent' : 'text-stage-muted'
+                  }`}
+                >
+                  {section.name}
+                </span>
+                {section.loop || isLooped ? (
+                  <LoopMark section={section} active={isLooped} big={big} />
+                ) : null}
               </span>
               {big && section.note ? (
                 <span
@@ -80,5 +84,32 @@ export function SongProgress({ song, big = false }: { song: Song; big?: boolean 
         />
       </div>
     </div>
+  );
+}
+
+/**
+ * Loop-Kennzeichen hinter dem Section-Label: immer sichtbar, wenn die Section
+ * per `+LOOP`/`+LOOPFULL` loopt (vorher erkennbar), hervorgehoben, solange
+ * der Loop läuft (auch bei einem von Hand gesetzten Loop).
+ */
+function LoopMark({ section, active, big }: { section: Section; active: boolean; big: boolean }) {
+  const count = section.loop?.count;
+  const label = typeof count === 'number' ? `${count}x` : '';
+  const full = section.loop?.mode === 'full';
+  return (
+    <span
+      data-testid="section-loop-mark"
+      title={
+        section.loop
+          ? `Loop${typeof count === 'number' ? ` ${count} Durchläufe` : ' bis „Loop beenden"'}${full ? ', Sprung erst am Ende des Durchlaufs' : ''}`
+          : 'Loop aktiv'
+      }
+      className={`flex shrink-0 items-center gap-0.5 rounded px-1 font-bold leading-none ${
+        big ? 'text-base' : 'text-xs'
+      } ${active ? 'animate-pulse bg-stage-ok/25 text-stage-ok' : 'bg-stage-bg/40 text-stage-warn'}`}
+    >
+      ↻{label ? <span className="text-[10px]">{label}</span> : null}
+      {full ? <span className="text-[9px]">FULL</span> : null}
+    </span>
   );
 }
