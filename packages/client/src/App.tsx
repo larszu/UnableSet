@@ -22,6 +22,9 @@ export default function App() {
   const locked = useAppStore((s) => s.locked);
   const setLocked = useAppStore((s) => s.setLocked);
   const hiddenViews = useAppStore((s) => s.engine.hiddenViews);
+  const performanceSetlist = useAppStore((s) => s.performanceSetlist);
+  // Sheets und Performance mit Setlist nutzen die volle Browserbreite
+  const wide = view === 'sheets' || (view === 'performance' && performanceSetlist);
   // In den Settings deaktivierte Tabs ausblenden (Settings selbst nie)
   const tabs = TABS.filter((tab) => tab.id === 'settings' || !(hiddenViews ?? []).includes(tab.id));
 
@@ -37,7 +40,7 @@ export default function App() {
     <div
       className={`mx-auto flex min-h-dvh flex-col gap-4 p-3 sm:p-6 ${
         // Sheets brauchen die volle Breite (iPad quer: zwei Seiten nebeneinander)
-        view === 'sheets' ? 'max-w-none sm:py-3' : 'max-w-5xl'
+        wide ? `max-w-none ${view === 'sheets' ? 'sm:py-3' : ''}` : 'max-w-5xl'
       }`}
     >
       <header className="flex flex-wrap items-center gap-3">

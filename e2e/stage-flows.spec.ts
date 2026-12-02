@@ -184,7 +184,7 @@ test('Ablauf-Import mit Programmpunkt: Stopp zeigt die Begrüßung, Play startet
     'Song 4\tFeuerwerk\tE-Dur\t',
   ].join('\n');
   await page.getByTestId('setlist-edit-toggle').click();
-  await page.getByRole('button', { name: '⇧ Import' }).click();
+  await page.getByRole('button', { name: '↑ Import' }).click();
   await page.getByTestId('import-text').fill(table);
   await page.getByTestId('import-check').click();
 

@@ -591,6 +591,15 @@ describe('SetlistEngine', () => {
     });
   });
 
+  describe('Gespielt zurücksetzen', () => {
+    it('löscht alle Markierungen auf einmal', () => {
+      engine.markPlayed('e-a', true);
+      engine.markPlayed('e-c', true);
+      engine.resetPlayed();
+      expect(engine.getState().playedEntryIds).toEqual([]);
+    });
+  });
+
   describe('Tabs deaktivieren', () => {
     it('übernimmt gültige Tabs, Settings bleiben immer sichtbar', () => {
       engine.setHiddenViews(['lyrics', 'settings', 'lyrics', 42, 'mixer']);

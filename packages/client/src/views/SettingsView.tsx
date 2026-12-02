@@ -29,6 +29,8 @@ export function SettingsView() {
   const engine = useAppStore((s) => s.engine);
   const locked = useAppStore((s) => s.locked);
   const ttsEnabled = useAppStore((s) => s.ttsEnabled);
+  const performanceSetlist = useAppStore((s) => s.performanceSetlist);
+  const setPerformanceSetlist = useAppStore((s) => s.setPerformanceSetlist);
   const setTtsEnabled = useAppStore((s) => s.setTtsEnabled);
   const clockRules = useAppStore((s) => s.clockRules);
   const bridge = useAppStore((s) => s.bridge);
@@ -119,6 +121,12 @@ export function SettingsView() {
       </Card>
 
       <Card title="Dieses Gerät">
+        <Toggle
+          label="Setlist in der Performance-Ansicht (scrollt mit, Tippen springt)"
+          testId="performance-setlist-toggle"
+          checked={performanceSetlist}
+          onChange={setPerformanceSetlist}
+        />
         <Toggle
           label="TTS-Ansage bei Songwechsel (In-Ear-Assistenz, lokal)"
           checked={ttsEnabled}

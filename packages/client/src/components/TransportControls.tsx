@@ -29,7 +29,8 @@ export function TransportControls() {
           testId="btn-play"
           label={transport.isPlaying ? '❚❚ Läuft' : '▶ Play'}
           ariaLabel="Play"
-          variant="accent"
+          // Blau nur, solange wirklich etwas läuft
+          variant={transport.isPlaying ? 'accent' : 'default'}
           onClick={() => send({ type: 'command', command: { action: 'play' } })}
         />
         <Button

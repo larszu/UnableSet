@@ -4,7 +4,7 @@
  * server/ablaufImport (bei Änderungen dort hier nachziehen).
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 const LOCATORS: [string, string][] = [
   ['Songtitel', 'startet einen Song'],
@@ -25,6 +25,56 @@ const SECTION_CLIPS: [string, string][] = [
   ['*Notiz', 'wird ignoriert'],
 ];
 
+/** Kopieren auch ohne sicheren Kontext (http://<LAN-IP> hat keine Clipboard-API). */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback unten
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+}
+
+/** Blaues Badge: Klick kopiert den Namen (z. B. „>Drop +LOOP:4") in die Zwischenablage. */
+function CopyBadge({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 1200);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      title="Klicken zum Kopieren"
+      onClick={() => {
+        void copyText(text).then(setCopied);
+      }}
+      className={`rounded px-1.5 py-0.5 font-mono transition-colors ${
+        copied ? 'bg-stage-ok/20 text-stage-ok' : 'bg-stage-surface-2 text-stage-accent hover:bg-stage-accent/20'
+      }`}
+    >
+      {copied ? '✓ kopiert' : text}
+    </button>
+  );
+}
+
 function RuleTable({ rows }: { rows: [string, string][] }) {
   return (
     <table className="w-full text-sm">
@@ -32,7 +82,7 @@ function RuleTable({ rows }: { rows: [string, string][] }) {
         {rows.map(([name, meaning]) => (
           <tr key={name} className="block border-t border-stage-border first:border-t-0 sm:table-row">
             <td className="block pt-1.5 align-top sm:table-cell sm:whitespace-nowrap sm:py-1.5 sm:pr-4">
-              <code className="rounded bg-stage-surface-2 px-1.5 py-0.5 font-mono text-stage-accent">{name}</code>
+              <CopyBadge text={name} />
             </td>
             <td className="block pb-1.5 text-stage-muted sm:table-cell sm:py-1.5">{meaning}</td>
           </tr>
@@ -61,7 +111,7 @@ export function NamingHelpDialog({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="naming-help-title"
-        className="w-full max-w-2xl space-y-5 rounded-2xl border border-stage-border bg-stage-surface p-5"
+        className="w-full max-w-2xl select-text space-y-5 rounded-2xl border border-stage-border bg-stage-surface p-5"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-4">
@@ -105,7 +155,7 @@ export function NamingHelpDialog({ onClose }: { onClose: () => void }) {
         </section>
 
         <p className="text-xs text-stage-muted">
-          Nach Änderungen in Live: Setlist → „Locators neu laden". UnableSet liest die Namen nur und ändert
+          Blaue Namen anklicken zum Kopieren. Nach Änderungen in Live: Setlist → „Locators neu laden". UnableSet liest die Namen nur und ändert
           das Live-Set nie.
         </p>
       </div>

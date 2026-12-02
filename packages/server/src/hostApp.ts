@@ -541,6 +541,9 @@ export function createHostApp(options: HostAppOptions): HostApp {
         engine.setHiddenViews(message.views);
         persistSettings();
         break;
+      case 'resetPlayed':
+        engine.resetPlayed();
+        break;
       case 'markPlayed':
         engine.markPlayed(message.entryId, message.played);
         break;

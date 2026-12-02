@@ -263,6 +263,13 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     this.emitChanged();
   }
 
+  /** Alle „gespielt"-Markierungen auf einmal löschen (z. B. nach der Probe). */
+  resetPlayed(): void {
+    if (this.state.playedEntryIds.length === 0) return;
+    this.state.playedEntryIds = [];
+    this.emitChanged();
+  }
+
   markPlayed(entryId: string, played: boolean): void {
     const set = new Set(this.state.playedEntryIds);
     if (played) set.add(entryId);

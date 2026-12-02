@@ -57,6 +57,7 @@ export type ClientMessage =
   | { type: 'setHidePlayed'; enabled: boolean }
   | { type: 'setHiddenViews'; views: string[] }
   | { type: 'markPlayed'; entryId: string; played: boolean }
+  | { type: 'resetPlayed' }
   | { type: 'loopSection'; songId: SongId; sectionId: string; enabled: boolean }
   // --- Setlist-Editor (M3) ---
   | { type: 'setlistUpdate'; setlist: Setlist }
@@ -132,6 +133,7 @@ const CLIENT_MESSAGE_TYPES = new Set([
   'setHidePlayed',
   'setHiddenViews',
   'markPlayed',
+  'resetPlayed',
   'loopSection',
   'setlistUpdate',
   'setlistCreate',

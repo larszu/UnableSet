@@ -24,6 +24,7 @@ import {
 import { formatBeatsAsDuration, formatTimecode } from '../format.js';
 import { SongProgress } from '../components/SongProgress.js';
 import { TransportControls } from '../components/TransportControls.js';
+import { PerformanceSetlist } from '../components/PerformanceSetlist.js';
 import { announceSong } from '../tts.js';
 import { useLivePosition } from '../hooks/useLivePosition.js';
 
@@ -104,7 +105,15 @@ export function PerformanceView() {
   }, [announced, ttsEnabled]);
 
   return (
-    <div className="flex flex-col gap-4" data-testid="performance-view">
+    <div
+      className={
+        state.performanceSetlist
+          ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_26rem] xl:items-start'
+          : 'flex flex-col gap-4'
+      }
+      data-testid="performance-view"
+    >
+    <div className="flex min-w-0 flex-col gap-4">
       <section
         className="rounded-2xl border border-stage-border bg-stage-surface p-6"
         style={display?.color ? { borderColor: display.color } : undefined}
@@ -214,6 +223,8 @@ export function PerformanceView() {
       </section>
 
       <TransportControls />
+    </div>
+    {state.performanceSetlist ? <PerformanceSetlist /> : null}
     </div>
   );
 }

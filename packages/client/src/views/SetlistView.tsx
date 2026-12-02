@@ -233,6 +233,16 @@ function EntryList({ setlist }: { setlist: Setlist }) {
             + Programmpunkt
           </button>
         ) : null}
+        {canEdit && engine.playedEntryIds.length > 0 ? (
+          <button
+            type="button"
+            data-testid="reset-played"
+            onClick={() => send({ type: 'resetPlayed' })}
+            className="min-h-11 rounded-lg border border-stage-border bg-stage-surface-2 px-3 text-sm hover:bg-stage-border/40"
+          >
+            ↺ Gespielt zurücksetzen ({engine.playedEntryIds.length})
+          </button>
+        ) : null}
         {!locked ? (
           <button
             type="button"
@@ -487,6 +497,19 @@ function EntryRow({
               keine
             </button>
           </div>
+          <label className="block text-sm">
+            <span className="text-xs uppercase tracking-wider text-stage-muted">
+              Beschreibung (unter dem Titel; leer = aus dem Locator)
+            </span>
+            <input
+              defaultValue={song.description ?? ''}
+              data-testid={`entry-description-${index}`}
+              onBlur={(event) =>
+                patchOverrides({ description: (event.target.value.trim() || undefined) as string })
+              }
+              className="mt-1 w-full rounded-lg border border-stage-border bg-stage-surface-2 p-2 text-base sm:text-sm"
+            />
+          </label>
           <LabeledTextarea
             label="Notizen"
             defaultValue={song.notes ?? ''}
@@ -579,6 +602,11 @@ function EntryRow({
             mono
           />
           <div className="flex flex-wrap gap-2">
+            <ToggleChip
+              label="Stop nach dem Song"
+              active={song.stopAfter}
+              onClick={() => patchOverrides({ stopAfter: !song.stopAfter })}
+            />
             <ToggleChip
               label="Überspringen"
               active={song.skip === true}

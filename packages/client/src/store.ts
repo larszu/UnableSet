@@ -37,18 +37,27 @@ interface LocalPrefs {
   view: ViewTab;
   locked: boolean;
   ttsEnabled: boolean;
+  /** Setlist neben/unter der Performance-Ansicht (Standard: an). */
+  performanceSetlist: boolean;
 }
+
+const DEFAULT_PREFS: LocalPrefs = {
+  view: 'performance',
+  locked: false,
+  ttsEnabled: false,
+  performanceSetlist: true,
+};
 
 const PREFS_KEY = 'unableset-prefs';
 
 function loadPrefs(): LocalPrefs {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (raw) return { view: 'performance', locked: false, ttsEnabled: false, ...JSON.parse(raw) };
+    if (raw) return { ...DEFAULT_PREFS, ...(JSON.parse(raw) as Partial<LocalPrefs>) };
   } catch {
     // localStorage kann fehlen (Private Mode) — Defaults reichen
   }
-  return { view: 'performance', locked: false, ttsEnabled: false };
+  return { ...DEFAULT_PREFS };
 }
 
 function savePrefs(prefs: LocalPrefs): void {
@@ -82,6 +91,7 @@ interface AppState {
   view: ViewTab;
   locked: boolean;
   ttsEnabled: boolean;
+  performanceSetlist: boolean;
   /** Setlist-Bearbeiten (Reihenfolge, Einträge) — startet immer gesperrt, nicht gespeichert. */
   setlistEditing: boolean;
 
@@ -91,12 +101,13 @@ interface AppState {
   setView(view: ViewTab): void;
   setLocked(locked: boolean): void;
   setTtsEnabled(enabled: boolean): void;
+  setPerformanceSetlist(enabled: boolean): void;
   setSetlistEditing(editing: boolean): void;
 }
 
 const prefs = loadPrefs();
 
-export const useAppStore = create<AppState>((set, get) => ({
+export const useAppStore = create<AppState>((set) => ({
   connection: 'connecting',
   latencyMs: null,
   serverVersion: null,
@@ -118,6 +129,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   view: prefs.view,
   locked: prefs.locked,
   ttsEnabled: prefs.ttsEnabled,
+  performanceSetlist: prefs.performanceSetlist,
   setlistEditing: false,
 
   setConnection: (connection) => set({ connection }),
@@ -188,18 +200,19 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setView: (view) => {
     set({ view });
-    const { locked, ttsEnabled } = get();
-    savePrefs({ view, locked, ttsEnabled });
+    persistPrefs();
   },
   setLocked: (locked) => {
     set({ locked });
-    const { view, ttsEnabled } = get();
-    savePrefs({ view, locked, ttsEnabled });
+    persistPrefs();
   },
   setTtsEnabled: (ttsEnabled) => {
     set({ ttsEnabled });
-    const { view, locked } = get();
-    savePrefs({ view, locked, ttsEnabled });
+    persistPrefs();
+  },
+  setPerformanceSetlist: (performanceSetlist) => {
+    set({ performanceSetlist });
+    persistPrefs();
   },
   setSetlistEditing: (setlistEditing) => set({ setlistEditing }),
 }));
@@ -281,4 +294,9 @@ export function selectTotalBeats(state: AppState): number {
     const song = resolveEntry(state, entry);
     return song && song.skip !== true ? sum + song.lengthBeats : sum;
   }, 0);
+}
+
+function persistPrefs(): void {
+  const { view, locked, ttsEnabled, performanceSetlist } = useAppStore.getState();
+  savePrefs({ view, locked, ttsEnabled, performanceSetlist });
 }
