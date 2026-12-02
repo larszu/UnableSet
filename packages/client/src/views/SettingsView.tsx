@@ -15,6 +15,7 @@ import { useAppStore } from '../store.js';
 import { send } from '../ws.js';
 import { Button, Card, Toggle } from '../components/ui.js';
 import { TABS } from '../tabs.js';
+import { NamingHelpDialog } from '../components/NamingHelp.js';
 
 const JUMP_MODE_LABELS: Record<JumpMode, string> = {
   quantized: 'Quantisiert (nächste Taktgrenze)',
@@ -33,9 +34,18 @@ export function SettingsView() {
   const bridge = useAppStore((s) => s.bridge);
   const serverVersion = useAppStore((s) => s.serverVersion);
   const latencyMs = useAppStore((s) => s.latencyMs);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   return (
     <div className="grid gap-4 lg:grid-cols-2" data-testid="settings-view">
+      <Card title="Hilfe">
+        <p className="text-sm text-stage-muted">
+          Wie Locators, Clips der Sections-Spur und die Ablauf-CSV benannt werden (Songs, Sections, Loops, Stopps).
+        </p>
+        <Button label="? Namen in Live" size="sm" testId="naming-help-open" onClick={() => setHelpOpen(true)} />
+        {helpOpen ? <NamingHelpDialog onClose={() => setHelpOpen(false)} /> : null}
+      </Card>
+
       <Card title="Tabs">
         <p className="text-xs text-stage-muted">
           Deaktivierte Tabs verschwinden auf allen Geräten aus der Navigation. Gespeichert im
@@ -325,11 +335,11 @@ function QrPanel() {
 
   if (!qrDataUrl) return null;
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-wrap items-center gap-4">
       <img src={qrDataUrl} alt="QR-Code zur Host-URL" className="rounded-lg bg-white p-1" />
-      <div className="text-sm">
+      <div className="min-w-0 text-sm">
         <p className="font-semibold">Weitere Geräte verbinden</p>
-        <p className="font-mono text-stage-muted">{url}</p>
+        <p className="break-all font-mono text-stage-muted">{url}</p>
       </div>
     </div>
   );

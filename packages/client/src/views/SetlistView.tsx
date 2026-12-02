@@ -42,7 +42,8 @@ export function SetlistView() {
     <div className="flex flex-col gap-4" data-testid="setlist-view">
       <TransportControls />
       <SetlistPicker />
-      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+      {/* minmax(0, …): lange Notizen dürfen die Spalten nicht aufblähen */}
+      <div className={`grid gap-4 ${canEdit && setlist ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : ''}`}>
         {setlist ? <EntryList setlist={setlist} /> : <p className="text-stage-muted">Keine Setlist.</p>}
         {canEdit && setlist ? <SongLibrary setlist={setlist} /> : null}
       </div>
@@ -130,7 +131,7 @@ function SetlistPicker() {
           download="setlist.txt"
           className="min-h-11 rounded-lg border border-stage-border bg-stage-surface-2 px-3 py-2.5 text-sm hover:bg-stage-border/40"
         >
-          ⇩ Export
+          ↓ Export
         </a>
         {editing ? (
           <button
@@ -138,7 +139,7 @@ function SetlistPicker() {
             className="min-h-11 rounded-lg border border-stage-border bg-stage-surface-2 px-3 text-sm hover:bg-stage-border/40"
             onClick={() => setImportOpen(!importOpen)}
           >
-            ⇧ Import
+            ↑ Import
           </button>
         ) : null}
       </div>
@@ -204,7 +205,7 @@ function EntryList({ setlist }: { setlist: Setlist }) {
   }
 
   return (
-    <section className="rounded-2xl border border-stage-border bg-stage-surface p-4">
+    <section className="min-w-0 rounded-2xl border border-stage-border bg-stage-surface p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold">
           {setlist.name}{' '}
@@ -420,7 +421,7 @@ function EntryRow({
             <p className="truncate text-xs text-stage-muted">{song.description}</p>
           ) : null}
           {song.musicalKey || song.ending || song.notes ? (
-            <p className="truncate text-xs" data-testid={`entry-info-${index}`}>
+            <p className="break-words text-xs" data-testid={`entry-info-${index}`}>
               {song.musicalKey ? (
                 <span className="mr-2 font-bold text-stage-accent">{song.musicalKey}</span>
               ) : null}
