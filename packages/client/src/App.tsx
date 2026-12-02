@@ -1,4 +1,6 @@
-import { useAppStore, type ViewTab } from './store.js';
+import { useEffect } from 'react';
+import { useAppStore } from './store.js';
+import { TABS } from './tabs.js';
 import { useShortcuts } from './hooks/useShortcuts.js';
 import { useWakeLock } from './hooks/useWakeLock.js';
 import { StatusBadge } from './components/ui.js';
@@ -10,15 +12,6 @@ import { MixerView } from './views/MixerView.js';
 import { CanvasView } from './views/CanvasView.js';
 import { SettingsView } from './views/SettingsView.js';
 
-const TABS: { id: ViewTab; label: string }[] = [
-  { id: 'performance', label: 'Performance' },
-  { id: 'setlist', label: 'Setlist' },
-  { id: 'sheets', label: 'Sheets' },
-  { id: 'lyrics', label: 'Lyrics' },
-  { id: 'mixer', label: 'Mixer' },
-  { id: 'canvas', label: 'Canvas' },
-  { id: 'settings', label: 'Settings' },
-];
 
 export default function App() {
   const connection = useAppStore((s) => s.connection);
@@ -28,6 +21,14 @@ export default function App() {
   const setView = useAppStore((s) => s.setView);
   const locked = useAppStore((s) => s.locked);
   const setLocked = useAppStore((s) => s.setLocked);
+  const hiddenViews = useAppStore((s) => s.engine.hiddenViews);
+  // In den Settings deaktivierte Tabs ausblenden (Settings selbst nie)
+  const tabs = TABS.filter((tab) => tab.id === 'settings' || !(hiddenViews ?? []).includes(tab.id));
+
+  // Aktueller Tab wurde deaktiviert: auf den ersten sichtbaren wechseln
+  useEffect(() => {
+    if (!tabs.some((tab) => tab.id === view)) setView(tabs[0]?.id ?? 'settings');
+  }, [tabs, view, setView]);
 
   useShortcuts();
   useWakeLock();
@@ -69,7 +70,7 @@ export default function App() {
       </header>
 
       <nav className="flex gap-1 overflow-x-auto rounded-xl border border-stage-border bg-stage-surface p-1">
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <button
             key={tab.id}
             type="button"

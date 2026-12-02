@@ -55,6 +55,7 @@ export type ClientMessage =
   | { type: 'setSafeMode'; enabled: boolean }
   | { type: 'setPreRoll'; bars: number }
   | { type: 'setHidePlayed'; enabled: boolean }
+  | { type: 'setHiddenViews'; views: string[] }
   | { type: 'markPlayed'; entryId: string; played: boolean }
   | { type: 'loopSection'; songId: SongId; sectionId: string; enabled: boolean }
   // --- Setlist-Editor (M3) ---
@@ -129,6 +130,7 @@ const CLIENT_MESSAGE_TYPES = new Set([
   'setSafeMode',
   'setPreRoll',
   'setHidePlayed',
+  'setHiddenViews',
   'markPlayed',
   'loopSection',
   'setlistUpdate',

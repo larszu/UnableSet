@@ -274,6 +274,11 @@ export class MirrorBridge extends EventEmitter<AbletonBridgeEvents> implements A
     this.broadcast(OSC_ADDR.song.continuePlaying);
   }
 
+  startPlaying(): void {
+    this.primary.startPlaying();
+    this.broadcast(OSC_ADDR.song.startPlaying);
+  }
+
   jumpToCuePoint(index: number): void {
     this.primary.jumpToCuePoint(index);
     this.broadcast(OSC_ADDR.song.cuePointJump, [{ type: 'i', value: index }]);

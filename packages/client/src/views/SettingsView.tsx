@@ -14,6 +14,7 @@ import {
 import { useAppStore } from '../store.js';
 import { send } from '../ws.js';
 import { Button, Card, Toggle } from '../components/ui.js';
+import { TABS } from '../tabs.js';
 
 const JUMP_MODE_LABELS: Record<JumpMode, string> = {
   quantized: 'Quantisiert (nächste Taktgrenze)',
@@ -35,6 +36,29 @@ export function SettingsView() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-2" data-testid="settings-view">
+      <Card title="Tabs">
+        <p className="text-xs text-stage-muted">
+          Deaktivierte Tabs verschwinden auf allen Geräten aus der Navigation. Gespeichert im
+          Datenordner des Projekts (settings.json).
+        </p>
+        {TABS.filter((tab) => tab.id !== 'settings').map((tab) => {
+          const hidden = (engine.hiddenViews ?? []).includes(tab.id);
+          return (
+            <Toggle
+              key={tab.id}
+              label={tab.label}
+              testId={`view-toggle-${tab.id}`}
+              checked={!hidden}
+              disabled={locked}
+              onChange={(checked) => {
+                const others = (engine.hiddenViews ?? []).filter((id) => id !== tab.id);
+                send({ type: 'setHiddenViews', views: checked ? others : [...others, tab.id] });
+              }}
+            />
+          );
+        })}
+      </Card>
+
       <Card title="Playback & Jumps">
         <label className="block text-sm">
           <span className="text-xs uppercase tracking-wider text-stage-muted">Jump-Modus</span>

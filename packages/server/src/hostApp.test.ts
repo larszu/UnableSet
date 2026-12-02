@@ -85,8 +85,8 @@ describe('HostApp (WebSocket-Roundtrip)', () => {
   async function setup(): Promise<{ port: number; bridge: FakeBridge }> {
     const bridge = new FakeBridge();
     bridge.cuePoints = [
-      { name: 'Intro', timeBeats: 0 },
-      { name: 'Outro', timeBeats: 64 },
+      { name: 'Intro', timeBeats: 0, index: 0 },
+      { name: 'Outro', timeBeats: 64, index: 1 },
     ];
     app = createHostApp({ bridge, serverVersion: '0.1.0-test' });
     await app.ready;
@@ -214,8 +214,9 @@ describe('HostApp (WebSocket-Roundtrip)', () => {
     client.socket.send(serializeMessage({ type: 'ping', id: 2, sentAt: 2 }));
     await client.next((m) => m.type === 'pong' && m.id === 2);
 
-    // Vor dem Start wird das Ziel erneut gesetzt — Play beginnt am Outro
-    expect(bridge.actions).toEqual(['pos:64', 'play']);
+    // Locator-Sprung setzt Lives Start-Marker, start_playing startet dort
+    // (continue_playing würde an der Stop-Stelle weiterspielen)
+    expect(bridge.actions).toEqual(['pos:64', 'jump:1', 'start']);
     expect(bridge.transport.positionBeats).toBe(64);
   });
 
@@ -252,7 +253,7 @@ describe('HostApp (WebSocket-Roundtrip)', () => {
 
     client.socket.send(serializeMessage({ type: 'command', command: { action: 'play' } }));
     await client.next((m) => m.type === 'engine' && m.engine.currentEntryId === imported.entries[2].entryId);
-    expect(bridge.actions).toEqual(['pos:64', 'play']);
+    expect(bridge.actions).toEqual(['jump:1', 'start']);
   });
 
   it('selectEntry wählt einen Programmpunkt, ohne den Playhead zu bewegen', async () => {

@@ -18,6 +18,8 @@ export interface PersistedSettings {
   safeMode: boolean;
   preRollBars: number;
   hidePlayed: boolean;
+  /** Deaktivierte Tabs (für alle Geräte). */
+  hiddenViews: string[];
   clockRules: ClockRule[];
 }
 

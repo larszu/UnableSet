@@ -215,6 +215,10 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
     this.send(OSC_ADDR.song.continuePlaying);
   }
 
+  startPlaying(): void {
+    this.send(OSC_ADDR.song.startPlaying);
+  }
+
   jumpToCuePoint(index: number): void {
     this.send(OSC_ADDR.song.cuePointJump, [index]);
   }

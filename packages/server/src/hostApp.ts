@@ -36,6 +36,8 @@ import { MidiManager } from './midiMapping.js';
 import { readJsonWithBackup } from './util/atomicWrite.js';
 import { AblesetCompatServer } from './ablesetCompat.js';
 import { createSheetLibrary } from './sheets.js';
+import { ablaufSearchDirs, findAblaufCsvFiles, syncAblaufSetlists } from './ablaufImport.js';
+import { watch, type FSWatcher } from 'node:fs';
 
 export interface HostAppOptions {
   bridge: AbletonBridge;
@@ -85,8 +87,42 @@ export function createHostApp(options: HostAppOptions): HostApp {
       safeMode: engineState.safeMode,
       preRollBars: engineState.preRollBars,
       hidePlayed: engineState.hidePlayed,
+      hiddenViews: engineState.hiddenViews,
       clockRules: store.getClockRules(),
     });
+  };
+
+  // --- Ablauf-CSV im Datenordner automatisch übernehmen ------------------------
+  let persistedStateLoaded = false;
+  const syncAblaufCsv = () => {
+    if (!options.dataDir || !persistedStateLoaded) return;
+    const files = findAblaufCsvFiles(ablaufSearchDirs(options.dataDir));
+    if (files.length === 0) return;
+    const result = syncAblaufSetlists(
+      files,
+      store.getSongs(),
+      store.getSetlists(),
+      store.getActiveSetlistId(),
+    );
+    if (result.changed.length === 0) return;
+    store.setSetlists(result.setlists, result.activeSetlistId);
+    engine.setActiveSetlist(store.getActiveSetlist());
+    persistSetlists();
+    for (const { setlist, unmatched, reimported } of result.changed) {
+      log(
+        `Ablauf ${reimported ? 'geändert — neu importiert' : 'übernommen'}: ${setlist.source?.file} → „${setlist.name}" (${setlist.entries.length} Einträge)` +
+          (unmatched.length > 0 ? `, ohne Song: ${unmatched.join(', ')}` : ''),
+      );
+    }
+  };
+  let ablaufTimer: NodeJS.Timeout | null = null;
+  const ablaufWatchers: FSWatcher[] = [];
+  const scheduleAblaufSync = () => {
+    if (ablaufTimer) clearTimeout(ablaufTimer);
+    ablaufTimer = setTimeout(() => {
+      ablaufTimer = null;
+      syncAblaufCsv();
+    }, 500);
   };
 
   // --- Engine → Store ---------------------------------------------------------
@@ -117,6 +153,8 @@ export function createHostApp(options: HostAppOptions): HostApp {
     engine.setSongs(songs);
     store.setSongs(songs);
     engine.setActiveSetlist(store.getActiveSetlist());
+    // Erst mit Songs aus Live lassen sich Ablauf-Titel zuordnen
+    syncAblaufCsv();
   };
 
   bridge.on('status', (status) => {
@@ -347,9 +385,25 @@ export function createHostApp(options: HostAppOptions): HostApp {
         ...(settings.preRollBars !== undefined ? { preRollBars: settings.preRollBars } : {}),
         ...(settings.hidePlayed !== undefined ? { hidePlayed: settings.hidePlayed } : {}),
       });
+      if (Array.isArray(settings.hiddenViews)) engine.setHiddenViews(settings.hiddenViews);
       if (Array.isArray(settings.clockRules)) store.setClockRules(settings.clockRules);
     }
   })().then(async () => {
+    persistedStateLoaded = true;
+    if (options.dataDir) {
+      syncAblaufCsv();
+      for (const dir of ablaufSearchDirs(options.dataDir)) {
+        try {
+          ablaufWatchers.push(
+            watch(dir, (_event, name) => {
+              if (!name || /^ablauf.*\.csv$/i.test(String(name))) scheduleAblaufSync();
+            }),
+          );
+        } catch {
+          // Ordner nicht beobachtbar — Übernahme dann beim nächsten Locator-Refresh
+        }
+      }
+    }
     // Nach dem Laden des Zustands: AbleSet-Kompatibilitäts-Server öffnen
     await ablesetCompat?.open().catch((error: Error) => {
       log(`AbleSet-Kompatibilität nicht verfügbar: ${error.message}`);
@@ -483,6 +537,10 @@ export function createHostApp(options: HostAppOptions): HostApp {
         engine.setHidePlayed(message.enabled);
         persistSettings();
         break;
+      case 'setHiddenViews':
+        engine.setHiddenViews(message.views);
+        persistSettings();
+        break;
       case 'markPlayed':
         engine.markPlayed(message.entryId, message.played);
         break;
@@ -492,7 +550,10 @@ export function createHostApp(options: HostAppOptions): HostApp {
 
       // --- Setlist-Editor ---
       case 'setlistUpdate': {
+        const previous = store.getSetlists().find((setlist) => setlist.id === message.setlist.id);
         const updated: Setlist = {
+          // Herkunft (Ablauf-CSV) behalten, auch wenn ein Client sie nicht mitschickt
+          ...(previous?.source ? { source: previous.source } : {}),
           ...message.setlist,
           entries: normalizeSetlistEntries(message.setlist.entries),
         };
@@ -724,6 +785,8 @@ export function createHostApp(options: HostAppOptions): HostApp {
       clock.stop();
       midi?.stop();
       sheetLibrary?.close();
+      for (const watcher of ablaufWatchers) watcher.close();
+      if (ablaufTimer) clearTimeout(ablaufTimer);
       ablesetCompat?.close();
       oscOut.close();
       store.off('broadcast', broadcast);

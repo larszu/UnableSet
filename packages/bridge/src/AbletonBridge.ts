@@ -68,6 +68,14 @@ export interface AbletonBridge extends EventEmitter<AbletonBridgeEvents> {
   stop(): void;
   continuePlayback(): void;
   /**
+   * Lives `start_playing`: startet am Start-Marker (Einfügemarke). Bei
+   * stehendem Transport setzt nur ein Locator-Sprung diesen Marker —
+   * `set/current_song_time` nicht, und `continue_playing` spielt an der
+   * Stop-Stelle weiter (am echten Live 12 gemessen). Für „Song antippen,
+   * dann Play" deshalb: jumpToCuePoint, dann startPlaying.
+   */
+  startPlaying(): void;
+  /**
    * Springt auf einen Cue Point (`CuePoint.index`, also Lives eigener Index).
    * Läuft Live, wartet Live selbst bis zur nächsten Quantisierungsgrenze
    * (`launchQuantization`) — sample-genau, unabhängig von OSC-Latenz.

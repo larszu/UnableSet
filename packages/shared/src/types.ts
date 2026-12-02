@@ -189,6 +189,12 @@ export interface Setlist {
   /** „Gig hat mehrere Sets": Gruppierung der Einträge. */
   sets?: { name: string; entryIds: string[] }[];
   showPreset?: string;
+  /**
+   * Automatisch aus einer Ablauf-CSV im Datenordner übernommen. Ändert sich
+   * die Datei (anderer Hash), wird die Setlist neu importiert; sonst bleiben
+   * Änderungen aus der App erhalten.
+   */
+  source?: { file: string; hash: string };
 }
 
 export interface TransportState {
@@ -255,6 +261,11 @@ export interface EngineState {
   safeMode: boolean;
   preRollBars: number;
   hidePlayed: boolean;
+  /**
+   * In den Settings deaktivierte Tabs (z. B. `lyrics`). Gilt für alle
+   * Geräte und wird in `settings.json` im Datenordner gespeichert.
+   */
+  hiddenViews: string[];
   queued?: QueuedJump;
   /** Aktiver Eintrag der Setlist (bestimmt „nächster Song" bei Autoplay). */
   currentEntryId?: string;
@@ -364,6 +375,7 @@ export const INITIAL_ENGINE: EngineState = {
   safeMode: false,
   preRollBars: 0,
   hidePlayed: false,
+  hiddenViews: [],
   playedEntryIds: [],
 };
 

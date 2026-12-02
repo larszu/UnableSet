@@ -71,6 +71,11 @@ export class FakeBridge extends EventEmitter<AbletonBridgeEvents> implements Abl
     this.transport.isPlaying = true;
   }
 
+  startPlaying(): void {
+    this.actions.push('start');
+    this.transport.isPlaying = true;
+  }
+
   jumpToCuePoint(index: number): void {
     this.actions.push(`jump:${index}`);
   }

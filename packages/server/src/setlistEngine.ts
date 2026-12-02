@@ -24,6 +24,7 @@ import {
   quarterBeatsPerBar,
   sectionAtBeat,
   songWithOverrides,
+  type CuePoint,
   type EngineState,
   type JumpMode,
   type Section,
@@ -62,6 +63,8 @@ const FALLBACK_GRACE_BEATS = 0.5;
 const DEFAULT_TICK_SECONDS = 0.1;
 /** Größte Ziel-Verschiebung; mehr deutet auf gestörte Meldungen hin. */
 const MAX_PHASE_OFFSET_BEATS = 1;
+/** So lange darf Live nach einem Start aus dem Stand brauchen, bis der Folgesprung verfällt. */
+const PENDING_START_MS = 2000;
 
 /**
  * Ein an Live übergebener Locator-Sprung (`cue_point/jump`): Live führt ihn
@@ -106,6 +109,12 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
    */
   private parked: { beats: number; entryId?: string } | null = null;
   private wasPlaying = false;
+  /**
+   * Start an einem Ziel ohne eigenen Locator: Live startet am Locator davor,
+   * sobald der Transport läuft, springt der Host ans eigentliche Ziel.
+   * Verfällt, wenn der Start ausbleibt — nie mitten im laufenden Playback.
+   */
+  private pendingStart: { beats: number; until: number } | null = null;
 
   constructor(
     private readonly bridge: AbletonBridge,
@@ -122,7 +131,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     return { ...this.state, playedEntryIds: [...this.state.playedEntryIds] };
   }
 
-  restoreSettings(settings: Partial<Pick<EngineState, 'jumpMode' | 'safeMode' | 'preRollBars' | 'hidePlayed'>>): void {
+  restoreSettings(settings: Partial<Pick<EngineState, 'jumpMode' | 'safeMode' | 'preRollBars' | 'hidePlayed' | 'hiddenViews'>>): void {
     this.state = { ...this.state, ...settings };
     this.emitChanged();
   }
@@ -240,6 +249,20 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     this.emitChanged();
   }
 
+  /** Tabs ausblenden; Settings bleiben immer erreichbar. */
+  setHiddenViews(views: unknown): void {
+    if (!Array.isArray(views)) return;
+    this.state.hiddenViews = [
+      ...new Set(
+        views.filter(
+          (view): view is string =>
+            typeof view === 'string' && view.length <= 32 && view !== 'settings',
+        ),
+      ),
+    ].slice(0, 16);
+    this.emitChanged();
+  }
+
   markPlayed(entryId: string, played: boolean): void {
     const set = new Set(this.state.playedEntryIds);
     if (played) set.add(entryId);
@@ -264,6 +287,7 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
       return;
     }
     this.cancelLoopJump();
+    this.pendingStart = null;
     this.state.queued = { songId, ...(entryId ? { entryId } : {}), ...(sectionId ? { sectionId } : {}) };
     this.emitChanged();
 
@@ -315,9 +339,51 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
           this.executeQueuedJump(timeSig, 0, false);
         }
       }
+      // Gecuetes Ziel: Lives continue_playing würde an der Stop-Stelle
+      // weiterspielen — deshalb über Locator + start_playing starten.
+      if (this.parked) {
+        this.startAt(this.parked.beats);
+        return;
+      }
     }
     if (mode === 'play') this.bridge.play();
     else this.bridge.continuePlayback();
+  }
+
+  /**
+   * Bei stehendem Transport genau am Ziel starten. Am echten Live 12
+   * gemessen: Nur ein Locator-Sprung setzt bei Stop den Start-Marker, und
+   * nur start_playing startet dort. set/current_song_time + continue_playing
+   * landet wieder an der Stop-Stelle.
+   * - Locator am Ziel: Locator-Sprung, start_playing — sample-genau.
+   * - Sonst: Locator davor anspringen, starten und sofort nach dem Anlaufen
+   *   ans Ziel springen (kurz hörbar: Bruchteil eines Beats ab dem Locator).
+   * - Gar kein Locator davor: continue_playing, dann springen.
+   */
+  private startAt(beats: number): void {
+    const anchor = this.bridge
+      .getCuePoints()
+      .filter((cue) => cue.index !== undefined && cue.timeBeats <= beats + 1e-6)
+      .reduce<CuePoint | undefined>(
+        (best, cue) => (!best || cue.timeBeats > best.timeBeats ? cue : best),
+        undefined,
+      );
+    // Anzeige sofort am Ziel (Live selbst ignoriert das bei Stop)
+    if (Math.abs(this.bridge.getTransport().positionBeats - beats) > EPSILON) this.teleport(beats);
+    const exact = anchor !== undefined && Math.abs(anchor.timeBeats - beats) < 1e-6;
+    this.pendingStart = exact ? null : { beats, until: Date.now() + PENDING_START_MS };
+    if (anchor?.index !== undefined) {
+      this.bridge.jumpToCuePoint(anchor.index);
+      this.bridge.startPlaying();
+      this.log(
+        exact
+          ? `Play: Start am Locator „${anchor.name}" (Beat ${beats})`
+          : `Play: Start am Locator „${anchor.name}", dann Sprung auf Beat ${beats}`,
+      );
+    } else {
+      this.bridge.continuePlayback();
+      this.log(`Play: kein Locator vor Beat ${beats} — Start, dann Sprung`);
+    }
   }
 
   /**
@@ -345,15 +411,11 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
   /** Der Playhead wurde bewusst woandershin gesetzt (z. B. Locator-Tap). */
   forgetParkedPosition(): void {
     this.parked = null;
+    this.pendingStart = null;
   }
 
   private reassertParked(parked: { beats: number; entryId?: string }): void {
-    if (Math.abs(this.bridge.getTransport().positionBeats - parked.beats) > EPSILON) {
-      this.log(`Play: Playhead stand nicht am gecueten Song — setze erneut Beat ${parked.beats}`);
-    }
-    // Immer senden: Der lokale Stand der Bridge kann stimmen, während Lives
-    // Playhead woanders steht (Paket verloren). Ein doppeltes Setzen schadet nicht.
-    this.teleport(parked.beats);
+    // Die Position selbst setzt startAt() — hier nur den Eintrag nachziehen
     if (parked.entryId && this.entryById(parked.entryId) && this.state.currentEntryId !== parked.entryId) {
       this.state.currentEntryId = parked.entryId;
       this.emitChanged();
@@ -420,8 +482,18 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
     this.inTick = true;
     try {
       // Transport läuft an: das geparkte Ziel ist verbraucht
-      if (transport.isPlaying && !this.wasPlaying) this.parked = null;
+      const startedNow = transport.isPlaying && !this.wasPlaying;
+      if (startedNow) this.parked = null;
       this.wasPlaying = transport.isPlaying;
+      const pendingStart = this.pendingStart;
+      if (pendingStart && (startedNow || Date.now() > pendingStart.until)) {
+        this.pendingStart = null;
+        // Nur genau beim Anlaufen nach einem Start aus dem Stand springen
+        if (startedNow && Date.now() <= pendingStart.until) {
+          this.teleport(pendingStart.beats);
+          return;
+        }
+      }
 
       const prev = this.prevPositionBeats;
       const now = transport.positionBeats;
@@ -824,8 +896,8 @@ export class SetlistEngine extends EventEmitter<SetlistEngineEvents> {
    * @param phaseOffsetBeats Verschiebung des Ziels, damit das Raster beim
    *   Sprung nahtlos weiterläuft (nur bei laufendem Transport, siehe Tick).
    * @param cueWhenStopped Bei stehendem Transport zusätzlich den Locator am
-   *   Ziel anspringen. Aus, wenn direkt danach gestartet wird — sonst könnte
-   *   Live den Locator-Sprung schon als quantisierten Sprung im Lauf sehen.
+   *   Ziel anspringen. Aus, wenn direkt danach gestartet wird — den
+   *   Locator-Sprung samt start_playing übernimmt dann startAt().
    */
   private executeQueuedJump(
     timeSig: [number, number],

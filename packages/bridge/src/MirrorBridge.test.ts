@@ -122,7 +122,6 @@ describe('MirrorBridge (M6, zwei Simulatoren via UDP)', () => {
   it('greift unterhalb der Schwelle nicht ein (schaltet sich in Sync ab)', async () => {
     const { bridge } = await setup();
 
-    bridge.setSongPosition(10);
     bridge.play();
 
     // Drift bleibt naturgemäß minimal — es darf keine Korrektur geben

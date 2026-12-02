@@ -88,10 +88,18 @@ describe('SetlistEngine', () => {
         bridge.actions = [];
 
         engine.startPlayback('play');
-        // Erst das Ziel erneut setzen, dann starten
-        expect(bridge.actions).toEqual(['pos:80', 'play']);
-        expect(bridge.transport.positionBeats).toBe(80);
+        // Ohne Locator: Anzeige ans Ziel, starten (Live spielt an der
+        // Stop-Stelle los) und beim Anlaufen ans Ziel springen
+        expect(bridge.actions).toEqual(['pos:80', 'continue']);
         expect(engine.getState().currentEntryId).toBe('e-c');
+        bridge.actions = [];
+        tick(10.1, true);
+        expect(bridge.actions).toEqual(['pos:80']);
+        // Danach kein weiterer Eingriff ins laufende Playback
+        bridge.actions = [];
+        tick(80.2, true);
+        tick(80.4, true);
+        expect(bridge.actions).toEqual([]);
       });
 
       it('Continue (Leertaste) startet ebenfalls am getappten Song', () => {
@@ -112,7 +120,7 @@ describe('SetlistEngine', () => {
         bridge.actions = [];
 
         engine.startPlayback('play');
-        expect(bridge.actions).toEqual(['pos:80', 'play']);
+        expect(bridge.actions).toEqual(['pos:80', 'continue']);
         expect(engine.getState().queued).toBeUndefined();
         expect(engine.getState().currentEntryId).toBe('e-c');
       });
@@ -125,10 +133,45 @@ describe('SetlistEngine', () => {
         engine.queue('c', 'e-c');
         expect(bridge.actions).toEqual(['pos:80', 'jump:2']);
 
-        // Direkt vor dem Start kein Locator-Sprung (Live könnte ihn quantisieren)
+        // Play: Locator-Sprung (setzt Lives Start-Marker) + start_playing —
+        // continue_playing würde an der Stop-Stelle weiterspielen
         bridge.actions = [];
         engine.startPlayback('play');
-        expect(bridge.actions).toEqual(['pos:80', 'play']);
+        expect(bridge.actions).toEqual(['jump:2', 'start']);
+        // Exakt am Locator: kein Folgesprung beim Anlaufen
+        bridge.actions = [];
+        tick(80.1, true);
+        expect(bridge.actions).toEqual([]);
+      });
+
+      it('Ziel ohne eigenen Locator (Section mit Vorlauf): Locator davor, Start, dann Sprung', () => {
+        bridge.cuePoints = [
+          { name: 'A', timeBeats: 0, index: 0 },
+          { name: 'C', timeBeats: 80, index: 2 },
+        ];
+        tick(90, false);
+        engine.queue('a', 'e-a', 'a#1'); // Section bei Beat 16
+        bridge.actions = [];
+        engine.startPlayback('continue');
+        expect(bridge.actions).toEqual(['jump:0', 'start']);
+        bridge.actions = [];
+        tick(0.1, true); // Live läuft am Locator A an
+        expect(bridge.actions).toEqual(['pos:16']);
+      });
+
+      it('Folgesprung verfällt, wenn Live nicht anläuft — kein Sprung mitten im späteren Playback', () => {
+        tick(10, false);
+        engine.queue('c', 'e-c');
+        engine.startPlayback('play');
+        bridge.transport.isPlaying = false;
+        tick(10, false);
+        // Neuer Tap verwirft den Folgesprung ebenfalls
+        engine.queue('b', 'e-b');
+        bridge.actions = [];
+        bridge.transport.isPlaying = false;
+        tick(32, false);
+        tick(32.1, true);
+        expect(bridge.actions).not.toContain('pos:80');
       });
 
       it('laufender Transport: Play sendet nur den Bridge-Befehl', () => {
@@ -548,6 +591,15 @@ describe('SetlistEngine', () => {
     });
   });
 
+  describe('Tabs deaktivieren', () => {
+    it('übernimmt gültige Tabs, Settings bleiben immer sichtbar', () => {
+      engine.setHiddenViews(['lyrics', 'settings', 'lyrics', 42, 'mixer']);
+      expect(engine.getState().hiddenViews).toEqual(['lyrics', 'mixer']);
+      engine.setHiddenViews('kaputt');
+      expect(engine.getState().hiddenViews).toEqual(['lyrics', 'mixer']);
+    });
+  });
+
   describe('Programmpunkte (Begrüßung, Predigt, Übergabegebet …)', () => {
     // A stoppt (→ Begrüßung), B läuft ohne Stopp über das Übergabegebet in C
     const programSetlist: Setlist = {
@@ -584,7 +636,7 @@ describe('SetlistEngine', () => {
       tick(31.9, false); // verspätete Meldung: Live meldet noch das Ende von A
       bridge.actions = [];
       engine.startPlayback('play');
-      expect(bridge.actions).toEqual(['pos:32', 'play']);
+      expect(bridge.actions).toEqual(['pos:32', 'continue']);
       expect(engine.getState().currentEntryId).toBe('e-b');
     });
 
@@ -594,7 +646,10 @@ describe('SetlistEngine', () => {
       tick(32, false);
       bridge.actions = [];
       engine.startPlayback('continue');
-      expect(bridge.actions).toEqual(['pos:32', 'continue']);
+      expect(bridge.actions).toEqual(['continue']);
+      bridge.actions = [];
+      tick(31.95, true); // Live läuft an der Stop-Stelle an → Sprung ans Ziel
+      expect(bridge.actions).toEqual(['pos:32']);
       expect(engine.getState().currentEntryId).toBe('e-b');
     });
 
@@ -609,7 +664,7 @@ describe('SetlistEngine', () => {
 
       // Play startet den Song nach dem Programmpunkt
       engine.startPlayback('play');
-      expect(bridge.actions).toEqual(['pos:80', 'play']);
+      expect(bridge.actions).toEqual(['pos:80', 'continue']);
       expect(engine.getState().currentEntryId).toBe('e-c');
     });
 
@@ -630,7 +685,8 @@ describe('SetlistEngine', () => {
       expect(engine.getState().currentEntryId).toBe('e-c');
       bridge.actions = [];
       engine.startPlayback('play');
-      expect(bridge.actions).toEqual(['pos:80', 'play']);
+      // Anzeige steht schon am Ziel; Folgesprung beim Anlaufen
+      expect(bridge.actions).toEqual(['continue']);
     });
 
     it('bei laufendem Transport: Tap auf einen Programmpunkt ist wirkungslos', () => {

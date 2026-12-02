@@ -72,6 +72,12 @@ export class AbletonOscSimulator {
    * hierhin — set/current_song_time verschiebt sie NICHT.
    */
   insertMarkerBeats = 0;
+  /**
+   * Stop-Stelle: continue_playing spielt (wie in echtem Live) hier weiter.
+   * Bei stehendem Transport verschieben sie weder set/current_song_time noch
+   * ein Locator-Sprung — nur laufendes Playback.
+   */
+  resumeBeats = 0;
   loop = { start: 0, length: 4, enabled: false };
 
   private tickTimer: NodeJS.Timeout | null = null;
@@ -278,9 +284,11 @@ export class AbletonOscSimulator {
         this.setPlaying(true);
         break;
       case OSC_ADDR.song.stopPlaying:
+        if (this.isPlaying) this.resumeBeats = this.positionBeats;
         this.setPlaying(false);
         break;
       case OSC_ADDR.song.continuePlaying:
+        if (!this.isPlaying) this.positionBeats = this.resumeBeats;
         this.setPlaying(true);
         break;
       case OSC_ADDR.song.cuePointJump: {
@@ -295,6 +303,8 @@ export class AbletonOscSimulator {
           this.pendingCueJump = { target: cue[1], atBeat: this.nextBarAfter(this.positionBeats) };
         } else {
           this.positionBeats = cue[1];
+          // Bei stehendem Transport setzt der Locator-Sprung auch den Start-Marker
+          if (!this.isPlaying) this.insertMarkerBeats = cue[1];
         }
         break;
       }

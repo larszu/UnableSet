@@ -190,8 +190,14 @@ describe('OscAbletonBridge (Integration, UDP localhost)', () => {
     await bridge.connect();
     await waitForConnected(bridge);
 
-    bridge.setSongPosition(32);
     bridge.play();
+    await waitFor<void>((resolve) => {
+      bridge.on('transport', (transport) => {
+        if (transport.isPlaying) resolve();
+      });
+    });
+    // Bei laufendem Transport übernimmt Live set/current_song_time sofort
+    bridge.setSongPosition(32);
     await waitFor<void>((resolve) => {
       bridge.on('transport', (transport) => {
         if (transport.isPlaying && transport.positionBeats > 32) resolve();
@@ -209,14 +215,13 @@ describe('OscAbletonBridge (Integration, UDP localhost)', () => {
     expect(simulator.isPlaying).toBe(false);
   });
 
-  it('Play startet am Playhead, nicht an der Arrangement-Einfügemarke', async () => {
+  it('bei Stop: continue_playing ignoriert gesetzte Position, Locator-Sprung + startPlaying nicht', async () => {
     const { bridge, simulator } = await setup();
     await bridge.connect();
     await waitForConnected(bridge);
 
-    // In echtem Live springt start_playing zur Einfügemarke zurück — der
-    // Simulator bildet das nach. Play muss trotzdem am gesetzten Playhead
-    // starten (Locator-Sprung bei stehendem Transport, dann Play).
+    // Wie am echten Live 12 gemessen: Stop-Stelle 8, dann Position 48 setzen
+    simulator.resumeBeats = 8;
     simulator.insertMarkerBeats = 0;
     bridge.setSongPosition(48);
     await waitFor<void>((resolve) => {
@@ -227,14 +232,39 @@ describe('OscAbletonBridge (Integration, UDP localhost)', () => {
         }
       }, 20);
     });
-
-    bridge.play();
+    bridge.continuePlayback();
     await waitFor<void>((resolve) => {
-      bridge.on('transport', (transport) => {
-        if (transport.isPlaying && transport.positionBeats > 48) resolve();
-      });
+      const timer = setInterval(() => {
+        if (simulator.isPlaying) {
+          clearInterval(timer);
+          resolve();
+        }
+      }, 5);
     });
-    expect(simulator.positionBeats).toBeGreaterThan(48);
+    expect(simulator.positionBeats).toBeLessThan(16); // zurück an der Stop-Stelle
+    bridge.stop();
+    await waitFor<void>((resolve) => {
+      const timer = setInterval(() => {
+        if (!simulator.isPlaying) {
+          clearInterval(timer);
+          resolve();
+        }
+      }, 5);
+    });
+
+    // Locator-Sprung setzt bei Stop den Start-Marker; start_playing startet dort
+    bridge.jumpToCuePoint(3); // „>Drop" @ 48
+    bridge.startPlaying();
+    await waitFor<void>((resolve) => {
+      const timer = setInterval(() => {
+        if (simulator.isPlaying) {
+          clearInterval(timer);
+          resolve();
+        }
+      }, 5);
+    });
+    expect(simulator.positionBeats).toBeGreaterThanOrEqual(48);
+    expect(simulator.positionBeats).toBeLessThan(50);
   });
 
   it('bei stehendem Transport reißt eine verspätete Meldung den gesetzten Song nicht zurück', async () => {
