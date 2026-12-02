@@ -103,7 +103,7 @@ export function InlineEdit({
       {value ? (
         children
       ) : (
-        <span className="text-base font-normal text-stage-muted/70 group-hover:text-stage-accent">+ {placeholder}</span>
+        <span className="text-base font-normal text-stage-muted/40 group-hover:text-stage-accent">+ {placeholder}</span>
       )}
     </button>
   );
