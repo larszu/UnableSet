@@ -22,9 +22,6 @@ export default function App() {
   const locked = useAppStore((s) => s.locked);
   const setLocked = useAppStore((s) => s.setLocked);
   const hiddenViews = useAppStore((s) => s.engine.hiddenViews);
-  const performanceSetlist = useAppStore((s) => s.performanceSetlist);
-  // Sheets und Performance mit Setlist nutzen die volle Browserbreite
-  const wide = view === 'sheets' || (view === 'performance' && performanceSetlist);
   // In den Settings deaktivierte Tabs ausblenden (Settings selbst nie)
   const tabs = TABS.filter((tab) => tab.id === 'settings' || !(hiddenViews ?? []).includes(tab.id));
 
@@ -38,10 +35,9 @@ export default function App() {
 
   return (
     <div
-      className={`mx-auto flex min-h-dvh flex-col gap-4 p-3 sm:p-6 ${
-        // Sheets brauchen die volle Breite (iPad quer: zwei Seiten nebeneinander)
-        wide ? `max-w-none ${view === 'sheets' ? 'sm:py-3' : ''}` : 'max-w-5xl'
-      }`}
+      // Alle Tabs in voller Browserbreite — Kopf und Tab-Leiste bleiben so an
+      // derselben Stelle (Sheets zusätzlich mit weniger Rand oben/unten)
+      className={`flex min-h-dvh flex-col gap-4 p-3 sm:p-6 ${view === 'sheets' ? 'sm:py-3' : ''}`}
     >
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-black tracking-tight sm:text-2xl">UnableSet</h1>

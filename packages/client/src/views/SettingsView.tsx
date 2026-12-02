@@ -41,7 +41,7 @@ export function SettingsView() {
   const [helpOpen, setHelpOpen] = useState(false);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2" data-testid="settings-view">
+    <div className="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3" data-testid="settings-view">
       <Card title="Hilfe">
         <p className="text-sm text-stage-muted">
           Wie Locators, Clips der Sections-Spur und die Ablauf-CSV benannt werden (Songs, Sections, Loops, Stopps).
