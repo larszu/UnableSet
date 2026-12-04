@@ -3,7 +3,7 @@
  * und WebSocket-Server. Von index.ts (CLI) und von Tests genutzt.
  */
 
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
@@ -750,7 +750,17 @@ export function createHostApp(options: HostAppOptions): HostApp {
   // --- WebSocket ------------------------------------------------------------------
   // maxPayload begrenzt einzelne Frames (Schutz gegen Speicher-Missbrauch);
   // 256 KB reichen für die größten legitimen Nachrichten (Setlist-Updates).
-  const wss = new WebSocketServer({ server: httpServer, path: WS_PATH, maxPayload: 262_144 });
+  // verifyClient: a browser always sends its page's Origin. Our own client
+  // connects to location.host, so Origin and Host match; a foreign web page
+  // open on any device in the LAN (or on the host itself) would not —
+  // without this check it could drive transport and setlists (cross-site
+  // WebSocket hijacking). Non-browser clients send no Origin and pass.
+  const wss = new WebSocketServer({
+    server: httpServer,
+    path: WS_PATH,
+    maxPayload: 262_144,
+    verifyClient: ({ req }: { req: IncomingMessage }) => isSameOriginUpgrade(req.headers.origin, req.headers.host),
+  });
 
   const broadcast = (message: ServerMessage) => {
     const frame = serializeMessage(message);
@@ -822,4 +832,15 @@ export function createHostApp(options: HostAppOptions): HostApp {
       await bridge.disconnect();
     },
   };
+}
+
+/** True when a WebSocket upgrade has no Origin (non-browser) or its Origin's host equals the Host header. */
+export function isSameOriginUpgrade(origin: string | undefined, host: string | undefined): boolean {
+  if (origin === undefined) return true;
+  if (!host) return false;
+  try {
+    return new URL(origin).host.toLowerCase() === host.toLowerCase();
+  } catch {
+    return false;
+  }
 }

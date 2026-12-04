@@ -16,7 +16,7 @@ import {
   serializeMessage,
   type ServerMessage,
 } from '@unableset/shared';
-import { createHostApp, type HostApp } from './hostApp.js';
+import { createHostApp, isSameOriginUpgrade, type HostApp } from './hostApp.js';
 import { FakeBridge } from './testUtil.js';
 
 interface TestClient {
@@ -107,6 +107,37 @@ describe('HostApp (WebSocket-Roundtrip)', () => {
     expect(snapshot.state.bridge.connected).toBe(true);
     expect(snapshot.state.engine.jumpMode).toBe('quantized');
     expect(snapshot.state.activeSetlistId).toBe('default');
+  });
+
+  it('lehnt WebSocket-Verbindungen fremder Web-Seiten ab (Origin-Check)', async () => {
+    const { port } = await setup();
+    const status = await new Promise<number>((resolve, reject) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${port}${WS_PATH}`, { origin: 'http://evil.example' });
+      socket.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
+      socket.on('open', () => {
+        socket.close();
+        reject(new Error('fremde Origin wurde akzeptiert'));
+      });
+      socket.on('error', () => {});
+    });
+    expect(status).toBe(401);
+
+    const same = new WebSocket(`ws://127.0.0.1:${port}${WS_PATH}`, { origin: `http://127.0.0.1:${port}` });
+    clients.push(same);
+    await new Promise<void>((resolve, reject) => {
+      same.on('open', () => resolve());
+      same.on('error', reject);
+    });
+  });
+
+  it('isSameOriginUpgrade: ohne Origin ok, Host muss passen', () => {
+    expect(isSameOriginUpgrade(undefined, 'host:4400')).toBe(true);
+    expect(isSameOriginUpgrade('http://Host:4400', 'host:4400')).toBe(true);
+    expect(isSameOriginUpgrade('http://unableset.local', 'unableset.local')).toBe(true);
+    expect(isSameOriginUpgrade('http://evil.example', 'host:4400')).toBe(false);
+    expect(isSameOriginUpgrade('http://host:5173', 'host:4400')).toBe(false);
+    expect(isSameOriginUpgrade('null', 'host:4400')).toBe(false);
+    expect(isSameOriginUpgrade('http://host:4400', undefined)).toBe(false);
   });
 
   it('beantwortet ping mit pong (Latenz-Messung)', async () => {
