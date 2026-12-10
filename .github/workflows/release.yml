@@ -39,6 +39,17 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      - name: Version aus dem Release-Tag übernehmen
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${TAG#[vV]}"
+          for f in package.json apps/desktop/package.json packages/*/package.json; do
+            node -e 'const fs=require("fs");const [f,v]=process.argv.slice(1);const p=JSON.parse(fs.readFileSync(f,"utf8"));p.version=v;fs.writeFileSync(f,JSON.stringify(p,null,2)+"\n")' "$f" "$VERSION"
+          done
+
       - name: Dependencies installieren
         run: pnpm install --frozen-lockfile
 
