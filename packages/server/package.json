@@ -20,7 +20,7 @@
     "bonjour-service": "^1.4.2",
     "express": "^5.2.1",
     "osc": "^2.4.5",
-    "ws": "^8.21.0"
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
