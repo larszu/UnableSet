@@ -274,7 +274,10 @@ export class AbletonOscSimulator {
       case OSC_ADDR.song.getCuePoints:
         reply(
           msg.address,
-          this.cuePoints.flatMap(([name, time]) => [S(name), F(time)]),
+          (msg.args.length >= 2
+            ? this.cuePoints.slice(Number(arg(0)), Number(arg(1)))
+            : this.cuePoints
+          ).flatMap(([name, time]) => [S(name), F(time)]),
         );
         break;
 

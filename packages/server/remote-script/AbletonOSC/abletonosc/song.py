@@ -238,8 +238,12 @@ class SongHandler(AbletonOSCHandler):
         #--------------------------------------------------------------------------------
         # Callbacks for Song: Cue point properties
         #--------------------------------------------------------------------------------
-        def song_get_cue_points(song, _):
+        def song_get_cue_points(song, params: Tuple[Any] = ()):
             cue_points = song.cue_points
+            # Optional: (min, max) liefert nur Cue Points [min, max), damit die Antwort
+            # unter macOS' UDP-Limit (9216 Byte) bleibt.
+            if len(params) >= 2:
+                cue_points = cue_points[int(params[0]):int(params[1])]
             cue_point_pairs = [(cue_point.name, cue_point.time) for cue_point in cue_points]
             return tuple(element for pair in cue_point_pairs for element in pair)
         self.osc_server.add_handler("/live/song/get/cue_points", partial(song_get_cue_points, self.song))
