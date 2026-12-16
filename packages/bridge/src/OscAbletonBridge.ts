@@ -345,7 +345,15 @@ export class OscAbletonBridge extends EventEmitter<AbletonBridgeEvents> implemen
   }
 
   async refreshCuePoints(): Promise<CuePoint[]> {
-    const args = await this.request(OSC_ADDR.song.getCuePoints);
+    // Stückweise abfragen: macOS begrenzt UDP-Datagramme auf 9216 Byte.
+    const CHUNK = 50;
+    const args: unknown[] = [];
+    for (let start = 0; ; start += CHUNK) {
+      const part = await this.request(OSC_ADDR.song.getCuePoints, [start, start + CHUNK]);
+      args.push(...part);
+      // Ältere Remote-Scripts ignorieren den Bereich und liefern alles auf einmal.
+      if (part.length > CHUNK * 2 || part.length < CHUNK * 2) break;
+    }
     const cuePoints: CuePoint[] = [];
     // Antwortformat: abwechselnd Name (string) und Zeit in Beats (number)
     for (let i = 0; i + 1 < args.length; i += 2) {
